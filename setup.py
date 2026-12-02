@@ -27,6 +27,8 @@ PAIRED = Path('/run/pallasboot-paired')
 RUN = Path(f'/tmp/pallasboot-{os.getuid()}')
 # Written by the install job the plugin runs (index.cjs runInstall).
 LOG = Path('/root/workspace/.pallasboot-install.log')
+# Every line of the last pairing step (probe.py JOB_LOG): why a pairing check failed.
+JOB_LOG = Path('/root/workspace/.pallasboot-job.log')
 WINDOW = 48 * 3600
 BRIDGE = '10.0.2.2'
 DONE = '手机操控已安装并已连接 Pallas'
@@ -173,7 +175,21 @@ def classify(reason):
     # Codes from the signer (login.rs), not text: the agent explains them in the person's language.
     if 'paid_team' in reason or 'multiple_teams' in reason:
         return 'paid_account'
+    # The device is paired but the check of the pairing never went through (pairing.rs): not a
+    # pairing to redo in Settings.
+    if 'verify_failed' in reason:
+        return 'verify_failed'
     return 'failed'
+
+
+def pairing_checks():
+    """The last lines of the pairing step that say why its check failed (probe.py JOB_LOG)."""
+    try:
+        lines = JOB_LOG.read_text(errors='replace').splitlines()
+    except OSError:
+        return []
+    marks = ('pairing check at', 'verify_failed:', 'refused:', 'Stopped:')
+    return [s.strip()[:300] for s in lines if any(m in s for m in marks)][-4:]
 
 
 def status(detect=True):
@@ -208,8 +224,10 @@ def status(detect=True):
     if missing:
         say('runner', 'missing')
     if job:
+        # An installed runner means signing is over, though the job keeps its sign-in page up until it ends
+        # (wode16, 2026-11-29: `sign_in` while the card said trust).
         step = ('enter_code' if state['code'] else 'pair_in_settings' if state['stage'] == '等待系统配对'
-                else 'sign_in' if state['signerPage'] else 'trust_developer' if state['stage'] == TRUSTING
+                else 'trust_developer' if state['stage'] == TRUSTING else 'sign_in' if state['signerPage']
                 else REVEAL_NEXT.get(state.get('reveal'), 'wait'))
         if state.get('link') and step in ('identify_device', 'install_in_safari'):
             say('link', state['link'])
@@ -222,6 +240,9 @@ def status(detect=True):
     reason = failure_of(state['stage'], lines)
     if reason:
         say('last_result', reason)
+        if classify(reason) == 'verify_failed':
+            for line in pairing_checks():
+                say('pairing_check', line)
     if state.get('trustPending') and not missing:
         # Just installed: iOS will not start it until the person trusts its developer.
         say('next', 'trust_developer')

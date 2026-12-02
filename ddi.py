@@ -35,9 +35,14 @@ def main():
             continue
         print('正在下载开发者运行环境', name, flush=True)
         part = path.with_suffix(path.suffix + '.part')
-        with urllib.request.urlopen(BASE + name, timeout=120) as res, open(part, 'wb') as out:
-            while chunk := res.read(1 << 20):
-                out.write(chunk)
+        try:
+            with urllib.request.urlopen(BASE + name, timeout=120) as res, open(part, 'wb') as out:
+                while chunk := res.read(1 << 20):
+                    out.write(chunk)
+        except OSError as error:
+            part.unlink(missing_ok=True)
+            # The plugin shows the Stopped: line as the reason (index.cjs).
+            raise SystemExit(f'Stopped: 开发者运行环境下载失败，连不上 raw.githubusercontent.com（{error}）'[:200])
         if digest(part) != want:
             part.unlink(missing_ok=True)
             raise SystemExit('Stopped: 开发者运行环境校验失败')

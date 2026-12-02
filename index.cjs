@@ -14,6 +14,8 @@ const DEVICE = '10.7.0.1';
 const SKILL = 'phone-control-setup';
 // The stage an install job ends on when the runner is in (runner-ui.py DONE).
 const INSTALLED = '手机操控已安装并已连接 Pallas';
+// The stage while an installed runner's job still winds up (runner-ui.py TRUST): the person can trust its developer.
+const TRUSTING = '组件已装好，等待信任';
 
 // The signer stops with codes, not text (login.rs); the status page says them in the viewer's language.
 const NOTICES = {
@@ -43,6 +45,20 @@ const NOTICES = {
     it: 'Questo Account Apple è un account sviluppatore a pagamento. Il Controllo del telefono richiede un Account Apple gratuito. Torna su Pallas per continuare.',
     ru: 'Эта учётная запись Apple — платная учётная запись разработчика. Для управления телефоном нужна бесплатная учётная запись Apple. Вернитесь в Pallas, чтобы продолжить.',
   },
+  // The device has this host's pairing but the check of it never went through (pairing.rs VERIFY_FAILED).
+  verify_failed: {
+    'zh-Hans': '这台设备已经配对，但 Pallas 用这个配对连不上它。回到 Pallas 继续，不用再去设置里配对。',
+    'zh-Hant': '這台裝置已經配對，但 Pallas 用這個配對連不上它。回到 Pallas 繼續，不用再去設定裡配對。',
+    en: 'This device is paired, but Pallas can\'t connect to it with that pairing. Go back to Pallas to continue; there is no need to pair again in Settings.',
+    ja: 'このデバイスはペアリング済みですが、Pallasはそのペアリングで接続できません。Pallasに戻って続けてください。設定でもう一度ペアリングする必要はありません。',
+    ko: '이 기기는 페어링되었지만 Pallas가 그 페어링으로 연결하지 못했습니다. Pallas로 돌아가 계속하세요. 설정에서 다시 페어링할 필요는 없습니다.',
+    es: 'Este dispositivo está enlazado, pero Pallas no puede conectarse con ese enlace. Vuelve a Pallas para continuar; no hace falta enlazarlo de nuevo en Ajustes.',
+    fr: 'Cet appareil est jumelé, mais Pallas ne parvient pas à s’y connecter avec ce jumelage. Revenez dans Pallas pour continuer ; inutile de le jumeler à nouveau dans Réglages.',
+    de: 'Dieses Gerät ist gekoppelt, aber Pallas kann sich mit dieser Kopplung nicht verbinden. Kehre zu Pallas zurück, um fortzufahren; du musst es in den Einstellungen nicht erneut koppeln.',
+    'pt-BR': 'Este aparelho está pareado, mas o Pallas não consegue se conectar com esse pareamento. Volte ao Pallas para continuar; não é preciso parear de novo em Ajustes.',
+    it: 'Questo dispositivo è abbinato, ma Pallas non riesce a collegarsi con questo abbinamento. Torna su Pallas per continuare; non serve abbinarlo di nuovo in Impostazioni.',
+    ru: 'Устройство связано, но Pallas не может подключиться к нему с этой связью. Вернитесь в Pallas, чтобы продолжить; заново связывать в Настройках не нужно.',
+  },
 };
 const LANGUAGES = Object.keys(NOTICES.paid_team);
 
@@ -59,12 +75,47 @@ function pickLanguage(header) {
   return 'en';
 }
 
+// Where a running job is: the job reports it, Pallas draws its bar from it, and the status page
+// says it in words. [how far along, then the words in the order of LANGUAGES].
+const PHASES = {
+  prepare: [8, '正在准备…', '正在準備…', 'Getting ready…', '準備中…', '준비 중…', 'Preparando…', 'Préparation…', 'Wird vorbereitet…', 'Preparando…', 'Preparazione…', 'Подготовка…'],
+  connect: [15, '正在连接这台设备…', '正在連接這台裝置…', 'Connecting to this device…', 'このデバイスに接続中…', '이 기기에 연결 중…', 'Conectando con este dispositivo…', 'Connexion à cet appareil…', 'Verbindung mit diesem Gerät…', 'Conectando a este aparelho…', 'Connessione a questo dispositivo…', 'Подключение к устройству…'],
+  paired: [30, '已经配对，正在安装组件…', '已經配對，正在安裝元件…', 'Paired. Installing the component…', 'ペアリング済み。コンポーネントをインストール中…', '페어링됨. 구성 요소 설치 중…', 'Enlazado. Instalando el componente…', 'Jumelé. Installation du composant…', 'Gekoppelt. Komponente wird installiert…', 'Pareado. Instalando o componente…', 'Abbinato. Installazione del componente…', 'Пара создана. Установка компонента…'],
+  signin: [40, '正在登录 Apple 账号…', '正在登入 Apple 帳號…', 'Signing in to your Apple Account…', 'Appleアカウントにサインイン中…', 'Apple 계정에 로그인 중…', 'Iniciando sesión en tu Cuenta de Apple…', 'Connexion à votre Compte Apple…', 'Anmeldung beim Apple-Account…', 'Entrando na sua Conta Apple…', 'Accesso al tuo Account Apple…', 'Вход в учётную запись Apple…'],
+  certificate: [45, '开发证书名额已满，请在签装页上选择', '開發憑證名額已滿，請在簽裝頁上選擇', 'No room for another certificate. Choose on the signing page.', '証明書の枠がいっぱいです。署名ページで選んでください', '인증서 자리가 없습니다. 서명 페이지에서 선택하세요', 'No caben más certificados. Elige en la página de firma.', 'Plus de place pour un certificat. Choisissez sur la page de signature.', 'Kein Platz für ein weiteres Zertifikat. Wähle auf der Signaturseite.', 'Não há espaço para outro certificado. Escolha na página de assinatura.', 'Non c’è spazio per un altro certificato. Scegli nella pagina di firma.', 'Нет места для сертификата. Выберите на странице подписи.'],
+  sign: [55, '正在签名…', '正在簽署…', 'Signing…', '署名中…', '서명 중…', 'Firmando…', 'Signature…', 'Wird signiert…', 'Assinando…', 'Firma in corso…', 'Подписание…'],
+  install: [75, '正在装到这台设备…', '正在安裝到這台裝置…', 'Installing on this device…', 'このデバイスにインストール中…', '이 기기에 설치 중…', 'Instalando en este dispositivo…', 'Installation sur cet appareil…', 'Wird auf diesem Gerät installiert…', 'Instalando neste aparelho…', 'Installazione su questo dispositivo…', 'Установка на устройство…'],
+  link: [90, '正在连上 Pallas…', '正在連上 Pallas…', 'Connecting to Pallas…', 'Pallasに接続中…', 'Pallas에 연결 중…', 'Conectando con Pallas…', 'Connexion à Pallas…', 'Verbindung mit Pallas…', 'Conectando ao Pallas…', 'Connessione a Pallas…', 'Подключение к Pallas…'],
+};
+
 // A stage that carries a signer code, said in the viewer's language; other stages as they are.
 function localStage(stage, header) {
   const code = Object.keys(NOTICES).find(c => String(stage).includes(c));
   return code ? {text: NOTICES[code][pickLanguage(header)], lang: pickLanguage(header)} : {text: stage, lang: 'zh-Hans'};
 }
 exports.localStage = localStage;
+
+// The stage an install job ends on, and the one a reveal job ends on: what the status page says then.
+const ENDED = /^(签装失败|签装中断)|^(验证未完成|手机操控已安装并已连接 Pallas|请打开开发者模式)$/;
+
+/** What the status page shows: how the job ended, or how far it is, never the word "waiting". */
+function statusView(stage, phase, running, header) {
+  if (ENDED.test(stage)) return localStage(stage, header);
+  const lang = pickLanguage(header);
+  const [percent, ...words] = PHASES[phase] || PHASES.prepare;
+  const text = words[LANGUAGES.indexOf(lang)];
+  // Pairing has its own words, which say where to go.
+  if (stage === '等待系统配对' || stage === '请输入配对码') return {text: stage, lang: 'zh-Hans', percent};
+  return {text, lang, percent: running ? percent : undefined};
+}
+exports.statusView = statusView;
+
+/** Why a job that did not reach an end of its own stopped, from what it printed. */
+function stopReason(output, code) {
+  if (output?.includes('本机签装目录不可写。')) return '签装中断：本机签装目录不可写。';
+  const stopped = output?.split('\n').filter(line => line.startsWith('Stopped:')).pop();
+  return stopped ? '签装失败：' + stopped.slice('Stopped:'.length).trim().slice(0, 150) : '签装中断（退出码 ' + code + '）';
+}
 
 function knock(port, ms = 1500, host = DEVICE) {
   return new Promise(resolve => {
@@ -188,7 +239,10 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
   // The relay's port can move when it listens again (listen-again.cjs).
   const signerPage = () => webRelay && signerPath ? 'http://127.0.0.1:' + webRelay.port + signerPath : undefined;
   let owned, advertising = false, closed = false, stage = 'waiting', pin = '', expires = 0;
-  let installing = false, reveal, link;
+  let installing = false, reveal, link, phase;
+  // The runner is in and the job only winds up (saves the renewal plan, the keychain copy): the stage
+  // stays TRUSTING until it ends, so setup tells the agent to send the person to trust right away.
+  let installedEnd = false;
   // A runner signed by a free account starts only after the person trusts its developer in Settings;
   // until they say so, setup's next step is that (setup.sh trusted clears it). A file, because iOS
   // may end Pallas while the person is in Settings.
@@ -216,9 +270,11 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
       if (privateView && signerPage()) { res.writeHead(303,{Location:signerPage()}).end(); return; }
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Referrer-Policy', 'no-referrer');
-      const shown = localStage(stage, req.headers['accept-language']);
-      return res.end('<html lang="' + shown.lang + '"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="2"><h1>' +
-        escapeHTML(shown.text) + '</h1>' + (privateView && Date.now() < expires ? '<h2>' + pin + '</h2>' : ''));
+      const shown = statusView(stage, phase, installing, req.headers['accept-language']);
+      return res.end('<html lang="' + shown.lang + '"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="2">' +
+        '<meta name="color-scheme" content="light dark"><style>body{font:17px -apple-system,system-ui;margin:32px 20px}h1{font-size:20px}progress{width:100%}</style><h1>' +
+        escapeHTML(shown.text) + '</h1>' + (privateView && Date.now() < expires ? '<h2>' + pin + '</h2>' : '') +
+        (shown.percent ? '<progress max="100" value="' + shown.percent + '"></progress>' : ''));
     }
     const job = jobs.authenticated(req.headers.authorization);
     const reader = req.headers.authorization === 'Bearer ' + statusKey;
@@ -274,7 +330,7 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
           // The keychain copy would bring everything back at the next install.
           await globalThis[Symbol.for('dsh.ios.pallasBootSigningVault')]?.save('');
           webRelay?.close(); webRelay = undefined; signerPath = undefined;
-          stage = 'waiting'; pin = ''; expires = 0; reveal = undefined; link = undefined;
+          stage = 'waiting'; pin = ''; expires = 0; reveal = undefined; link = undefined; phase = undefined;
           reply = {ok:true,data:{}};
         } finally { resetting = false; }
       } else if (args.action === 'tunnel') {
@@ -292,7 +348,7 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
         }
         reply = {ok:true};
       } else if (args.action === 'state') {
-        reply = {ok:true,data:{stage, code:Date.now() < expires, signerPage:!!signerPage(), installing, reveal, link:reader || job ? link : undefined, trustPending:fs.existsSync(trustFile),
+        reply = {ok:true,data:{stage, phase:installing ? phase : undefined, code:Date.now() < expires, signerPage:!!signerPage(), installing, reveal, link:reader || job ? link : undefined, trustPending:fs.existsSync(trustFile),
                                // The iOS kernel, for setup.py to tell the system version (Pallas 0.5.5 writes none).
                                kernel:process.env.DSH_IOS_SHELL_MODULE ? os.release() : null,
                                view:origin() + (reader || job ? '/' + viewKey : '/status')}};
@@ -301,26 +357,29 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
         if (resetting) throw Error('正在清除签装数据');
         if (!installing) {
           installing = true;
-          stage = 'waiting'; pin = ''; expires = 0; reveal = undefined; link = undefined;
+          stage = 'waiting'; pin = ''; expires = 0; reveal = undefined; link = undefined; installedEnd = false;
           const kind = args.mode === 'reveal' ? 'reveal' : 'install';
+          phase = kind === 'reveal' ? 'prepare' : undefined;
           Promise.resolve().then(() => authorize(kind)).then(() => {
             if (closed) throw Error('签装已取消');
             return run(kind, args.port, args.newLogin === true);
           }).then(({exitCode: code, output}) => {
-            if (code !== 0 && stage === 'waiting') {
-              stage = output?.includes('本机签装目录不可写。') ? '签装中断：本机签装目录不可写。' : '签装中断（退出码 ' + code + '）';
-            }
+            if (installedEnd) { installedEnd = false; stage = INSTALLED; }
+            // A job that dies before saying how it ended leaves its last step: say why instead.
+            if (code !== 0 && !ENDED.test(stage)) stage = stopReason(output, code);
             if (code === 0 && stage === INSTALLED) trust(true);
             writeResult(path.join(workspace, INSTALL_LOG), stage);
           })
             .catch(e => { stage = '签装中断：' + String(e.message).slice(0, 160); })
             .finally(() => {
-              installing = false; reveal = undefined; link = undefined; pin = ''; expires = 0;
+              installing = false; reveal = undefined; link = undefined; pin = ''; expires = 0; phase = undefined;
               webRelay?.close(); webRelay = undefined; signerPath = undefined;
               if (owned) { call({action:'stop', id:owned}).catch(() => {}); owned = undefined; }
             });
         }
         reply = {ok:true,data:{installing:true}};
+      } else if (args.action === 'phase' && Object.hasOwn(PHASES, args.value)) {
+        phase = args.value;
       } else if (args.action === 'reveal') {
         reveal = REVEAL_STEPS.includes(args.step) ? args.step : undefined;
         link = typeof args.link === 'string' && REVEAL_LINK.test(args.link) ? args.link : undefined;
@@ -337,9 +396,12 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
       } else if (args.action === 'end-web') {
         webRelay?.close(); webRelay = undefined; signerPath = undefined;
         stage = typeof args.outcome === 'string' ? args.outcome.slice(0, 180) : '签装已结束';
+        if (installing && stage === INSTALLED) { installedEnd = true; stage = TRUSTING; }
       } else if (args.action === 'pin' && /^\d{6}$/.test(args.code)) {
         pin = args.code; expires = Date.now() + 300000; stage = '请输入配对码';
-      } else if (args.action === 'stage' && ['等待系统配对','配对隧道已验证','验证未完成','正在连接','组件已装好，等待信任'].includes(args.value)) {
+      } else if (args.action === 'stage' && (['等待系统配对','配对隧道已验证','验证未完成','正在连接','组件已装好，等待信任'].includes(args.value) ||
+                 // A signer code the pairing step stopped with (probe.py): how the job ended.
+                 /^签装失败：[a-z_]{3,40}$/.test(args.value))) {
         stage = args.value; pin = ''; expires = 0;
       } else if (args.action === 'advertise' && args.type === TYPE && !owned && !advertising &&
                  Number.isInteger(args.port) && /^[a-f0-9-]{36}$/i.test(args.name) &&
@@ -408,7 +470,15 @@ exports.stage = workspace => {
     const dest = path.join(dir, file);
     try { fs.writeFileSync(dest, src, {mode:0o600, flag:'wx'}); }
     catch (e) {
-      if (e.code !== 'EEXIST' || !fs.lstatSync(dest).isFile() || !src.equals(fs.readFileSync(dest))) throw e;
+      if (e.code !== 'EEXIST' || !fs.lstatSync(dest).isFile()) throw e;
+      // A package of the same version with other scripts (a rebuilt one, wode16 2026-11-29) replaces them:
+      // refusing failed every start of the plugin. Only a plain file of its own folder, never a link.
+      if (!src.equals(fs.readFileSync(dest))) {
+        const temporary = dest + '.new';
+        fs.rmSync(temporary, {force:true});
+        fs.writeFileSync(temporary, src, {mode:0o600, flag:'wx'});
+        fs.renameSync(temporary, dest);
+      }
     }
   }
 };

@@ -3259,7 +3259,7 @@ index f1adef7..1b05162 100644
              );
          }
 diff --git a/minis/src/pairing.rs b/minis/src/pairing.rs
-index 048e534..0b0a0f6 100644
+index 048e534..bf82e2b 100644
 --- a/minis/src/pairing.rs
 +++ b/minis/src/pairing.rs
 @@ -53,7 +53,7 @@ const MAX_FILE: usize = 64 * 1024;
@@ -3285,7 +3285,7 @@ index 048e534..0b0a0f6 100644
  
  /// Where the pairing that works came from.
  pub enum Source {
-@@ -99,20 +94,20 @@ pub enum Source {
+@@ -99,33 +94,36 @@ pub enum Source {
      /// siboot-pair's offer in rootshell.
      Rootshell,
      /// A new pairing, made here.
@@ -3298,19 +3298,26 @@ index 048e534..0b0a0f6 100644
      let mut saved_refused = None;
      if path.exists() {
          ui::activity("trying the pairing file saved on an earlier run");
-         match tunnel::verify(args.device, path).await {
-             Ok(()) => {
+-        match tunnel::verify(args.device, path).await {
+-            Ok(()) => {
++        match confirm(args.device, path, None).await {
++            Confirmed::At(device) => {
                  ui::ok("this iPhone accepts the pairing file saved on an earlier run");
 -                return Ok(Source::Saved);
-+                return Ok((Source::Saved, args.device));
++                return Ok((Source::Saved, device));
              }
-             Err(f) => {
+-            Err(f) => {
 -                ui::note("This iPhone doesn't accept the saved pairing file, so siboot pairs again.");
+-                ui::detail(&f.raw);
++            Confirmed::Refused(f) => {
 +                ui::note("This iPhone doesn't accept the saved pairing file, so PallasBoot pairs again.");
-                 ui::detail(&f.raw);
++                ui::note(&format!("refused: {}", f.raw));
                  saved_refused = Some(f);
              }
-@@ -120,12 +115,12 @@ pub async fn ensure(args: &Args, path: &Path) -> Result<Source> {
++            // The iPhone may still trust this host: a new pairing would put up an entry it never
++            // asks a code for (a tester, 2026-12-02), so stop and say what went wrong instead.
++            Confirmed::NoAnswer(f) => return Err(unverified(f)),
+         }
      }
  
      let bridge = Bridge::from_env();
@@ -3325,7 +3332,7 @@ index 048e534..0b0a0f6 100644
      } else {
          "type the transfer code it shows"
      };
-@@ -142,7 +137,7 @@ pub async fn ensure(args: &Args, path: &Path) -> Result<Source> {
+@@ -142,7 +140,7 @@ pub async fn ensure(args: &Args, path: &Path) -> Result<Source> {
              ui::activity("checking it with this iPhone");
              tunnel::verify(args.device, path).await?;
              ui::ok("this iPhone accepts the pairing file from rootshell");
@@ -3334,7 +3341,7 @@ index 048e534..0b0a0f6 100644
          }
          Taken::Cancelled if here.is_err() => {
              return Err(Fail::by_user("Stopped at the transfer code."))
-@@ -160,17 +155,36 @@ pub async fn ensure(args: &Args, path: &Path) -> Result<Source> {
+@@ -160,17 +158,105 @@ pub async fn ensure(args: &Args, path: &Path) -> Result<Source> {
              return Err(Fail::new(format!("{why} {UPDATE_OR_ROOTSHELL}"), raw));
          }
      };
@@ -3348,38 +3355,107 @@ index 048e534..0b0a0f6 100644
 -            f.raw,
 -        )
 -    })?;
-+    let mut device = args.device;
-+    if let Err(first) = tunnel::verify(device, path).await {
-+        // A device paired for the first time starts its pairing service now, on a port of its own,
-+        // and may take a moment to.
-+        let mut found = None;
-+        for _ in 0..6 {
-+            found = crate::preflight::discover(device).await;
-+            if found.is_some() { break; }
-+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-+        }
-+        let Some(found) = found else {
-+            return Err(Fail::new(
-+                format!("Paired, but this iPhone doesn't accept the new pairing: {}", first.advice),
-+                first.raw,
-+            ));
-+        };
-+        ui::ok(&format!("pairing service found at {found}"));
-+        device = found;
-+        tunnel::verify(device, path).await.map_err(|f| {
-+            Fail::new(
-+                format!("Paired, but this iPhone doesn't accept the new pairing: {}", f.advice),
-+                f.raw,
-+            )
-+        })?;
-+    }
++    // A device paired for the first time starts its pairing service now, on a port of its own,
++    // and may take a moment to; the person may still be in Settings. Pairing again would not
++    // help either way: the iPhone has just stored this host.
++    let device = match confirm(args.device, path, Some(&bridge)).await {
++        Confirmed::At(device) => device,
++        Confirmed::Refused(f) | Confirmed::NoAnswer(f) => return Err(unverified(f)),
++    };
      ui::ok("this iPhone accepts the new pairing");
 -    Ok(Source::Minis)
 +    Ok((Source::Pallas, device))
++}
++
++/// How long a pairing check that gets no answer is tried again, looking for the pairing service
++/// between tries: the check runs through the tunnel and the guest, the service moves to another
++/// port when the iPhone restarts or first pairs, and it may take a moment to come up.
++const CONFIRM_FOR: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 90 });
++/// After a new pairing the person is often still in Settings: the checks go on while Pallas is in
++/// the background, up to this long, before `CONFIRM_FOR` counts.
++const CONFIRM_AWAY: Duration = Duration::from_secs(5 * 60);
++const CONFIRM_PAUSE: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 5 });
++
++/// The code the signer stops with when this iPhone has a pairing with this host but the check of
++/// it never goes through. setup.py turns it into `next: verify_failed`: pairing again in Settings
++/// cannot help, and an iPhone never asks a code of a host it already trusts.
++pub(crate) const VERIFY_FAILED: &str = "verify_failed";
++
++enum Confirmed {
++    At(SocketAddr),
++    Refused(Fail),
++    NoAnswer(Fail),
++}
++
++/// Check the pairing at `path` until it goes through, the iPhone refuses it on every port that
++/// answers as a pairing service, or the time runs out without an answer. `bridge` is given after
++/// a new pairing, to keep checking while Pallas is behind Settings.
++async fn confirm(device: SocketAddr, path: &Path, bridge: Option<&Bridge>) -> Confirmed {
++    let started = tokio::time::Instant::now();
++    let mut counted_from = started;
++    let mut round = 0u32;
++    loop {
++        round += 1;
++        let first = match tunnel::check(device, path).await {
++            Ok(()) => return Confirmed::At(device),
++            Err(e) => e,
++        };
++        // Every listener that answers the handshake, the given port first: the handshake alone
++        // does not tell the listener that knows this host from another one.
++        let mut refused = matches!(first, tunnel::Unverified::Refused(_));
++        let mut last = first.into_fail();
++        ui::note(&format!("pairing check at {device} ({round}): {}", last.raw));
++        // The tests dial one port; scanning the test machine's own listeners takes minutes.
++        let others = if cfg!(test) { Vec::new() } else { crate::preflight::discover_all(device).await };
++        for other in others {
++            if other == device {
++                continue;
++            }
++            match tunnel::check(other, path).await {
++                Ok(()) => {
++                    ui::ok(&format!("pairing service found at {other}"));
++                    return Confirmed::At(other);
++                }
++                Err(e) => {
++                    refused &= matches!(e, tunnel::Unverified::Refused(_));
++                    let f = e.into_fail();
++                    ui::note(&format!("pairing check at {other} ({round}): {}", f.raw));
++                    last = f;
++                }
++            }
++        }
++        if refused {
++            return Confirmed::Refused(last);
++        }
++        let now = tokio::time::Instant::now();
++        if let Some(bridge) = bridge {
++            if now.duration_since(started) < CONFIRM_AWAY && in_background(bridge).await {
++                counted_from = now;
++            }
++        }
++        if now.duration_since(counted_from) >= CONFIRM_FOR {
++            return Confirmed::NoAnswer(last);
++        }
++        tokio::time::sleep(CONFIRM_PAUSE).await;
++    }
++}
++
++async fn in_background(bridge: &Bridge) -> bool {
++    bridge
++        .bonjour_list()
++        .await
++        .map(|l| l.app_in_background)
++        .unwrap_or(false)
++}
++
++/// The pairing is kept: a later run checks it again rather than pairing.
++fn unverified(f: Fail) -> Fail {
++    ui::note(&format!("{VERIFY_FAILED}: {}", f.raw));
++    Fail::new(VERIFY_FAILED, f.raw)
  }
  
  /// Whether this Open Minis can advertise a pairing host: Ok with whether it
-@@ -179,26 +193,26 @@ pub async fn can_pair_here(bridge: &Bridge) -> std::result::Result<bool, String>
+@@ -179,26 +265,26 @@ pub async fn can_pair_here(bridge: &Bridge) -> std::result::Result<bool, String>
      let types = match bridge.bonjour_types().await {
          Ok(types) => types,
          Err(BridgeError::Missing(_)) => {
@@ -3412,7 +3488,7 @@ index 048e534..0b0a0f6 100644
              false
          }
      };
-@@ -362,13 +376,13 @@ pub async fn run_host(
+@@ -362,13 +448,13 @@ pub async fn run_host(
      let mut keepalive = match &setup.keepalive_dir {
          Some(dir) => match KeepAlive::start(&setup.bridge, dir, keepalive::PAIRING_SECONDS).await {
              Ok(k) => {
@@ -3429,7 +3505,7 @@ index 048e534..0b0a0f6 100644
                  );
                  ui::detail(&e);
                  None
-@@ -413,9 +427,9 @@ pub async fn run_host(
+@@ -413,9 +499,9 @@ pub async fn run_host(
                  return Err(Fail::new(
                      format!(
                          "Nobody tapped Pair with {} within {}. If it never showed in Settings, \
@@ -3441,7 +3517,7 @@ index 048e534..0b0a0f6 100644
                          setup.name,
                          spoken(setup.limits.device)
                      ),
-@@ -445,7 +459,7 @@ pub async fn run_host(
+@@ -445,7 +531,7 @@ pub async fn run_host(
                  if posts {
                      notify(
                          &bridge,
@@ -3450,7 +3526,7 @@ index 048e534..0b0a0f6 100644
                          &format!("{} — type it into Settings", ui::spaced(&pin)),
                      );
                  }
-@@ -517,9 +531,9 @@ pub async fn run_host(
+@@ -517,9 +603,9 @@ pub async fn run_host(
      })
  }
  
@@ -3463,7 +3539,7 @@ index 048e534..0b0a0f6 100644
       back.";
  
  /// What the user does in Settings, in order.
-@@ -531,15 +545,15 @@ fn ready_steps(setup: &HostSetup) -> Vec<String> {
+@@ -531,15 +617,15 @@ fn ready_steps(setup: &HostSetup) -> Vec<String> {
              setup.name
          ),
          if setup.notify {
@@ -3483,7 +3559,7 @@ index 048e534..0b0a0f6 100644
      ]
  }
  
-@@ -565,14 +579,14 @@ async fn publish(
+@@ -565,14 +651,14 @@ async fn publish(
      }
      ui::ok(&format!("Pair with {} is up in Settings", setup.name));
      ui::detail(&format!(
@@ -3500,7 +3576,7 @@ index 048e534..0b0a0f6 100644
      }
      Ok(advert)
  }
-@@ -593,7 +607,7 @@ async fn keep_playing(keepalive: &mut KeepAlive, setup: &HostSetup) {
+@@ -593,7 +679,7 @@ async fn keep_playing(keepalive: &mut KeepAlive, setup: &HostSetup) {
      match keepalive.revive().await {
          Ok(false) => {}
          Ok(true) => ui::warn(
@@ -3509,7 +3585,7 @@ index 048e534..0b0a0f6 100644
               opened it again: leave it open.",
          ),
          Err(e) => ui::detail(&format!("couldn't start the silence again: {e}")),
-@@ -606,7 +620,7 @@ async fn withdraw_leftovers(bridge: &Bridge) {
+@@ -606,7 +692,7 @@ async fn withdraw_leftovers(bridge: &Bridge) {
      let listing = match bridge.bonjour_list().await {
          Ok(listing) => listing,
          Err(e) => {
@@ -3518,7 +3594,7 @@ index 048e534..0b0a0f6 100644
              return;
          }
      };
-@@ -622,12 +636,12 @@ async fn withdraw_leftovers(bridge: &Bridge) {
+@@ -622,12 +708,12 @@ async fn withdraw_leftovers(bridge: &Bridge) {
  fn fixable(e: &BridgeError) -> Option<&'static str> {
      match e.code() {
          Some("authorization_denied") => Some(
@@ -3533,7 +3609,7 @@ index 048e534..0b0a0f6 100644
               then start again.",
          ),
          _ => None,
-@@ -637,12 +651,12 @@ fn fixable(e: &BridgeError) -> Option<&'static str> {
+@@ -637,12 +723,12 @@ fn fixable(e: &BridgeError) -> Option<&'static str> {
  fn advertise_failed(e: BridgeError) -> Fail {
      let advice = match e.code() {
          Some("not_declared") => {
@@ -3550,7 +3626,7 @@ index 048e534..0b0a0f6 100644
      };
      Fail::new(advice, e.to_string())
  }
-@@ -676,12 +690,12 @@ async fn wait_for_return(setup: &HostSetup) {
+@@ -676,12 +762,12 @@ async fn wait_for_return(setup: &HostSetup) {
      if !in_background(setup).await {
          return;
      }
@@ -3566,7 +3642,7 @@ index 048e534..0b0a0f6 100644
          );
      }
      let deadline = tokio::time::Instant::now() + RETURN_WAIT;
-@@ -697,9 +711,9 @@ async fn wait_for_return(setup: &HostSetup) {
+@@ -697,9 +783,9 @@ async fn wait_for_return(setup: &HostSetup) {
  
  fn pairing_failed(e: &idevice::IdeviceError) -> Fail {
      let advice = if is_wrong_code(e) {
@@ -3578,7 +3654,7 @@ index 048e534..0b0a0f6 100644
      };
      Fail::new(advice, chain(e))
  }
-@@ -726,7 +740,7 @@ async fn within_limits<T>(
+@@ -726,7 +812,7 @@ async fn within_limits<T>(
          () = tokio::time::sleep(limits.code_request) => {
              return Err(Fail::new(
                  "The iPhone connected but stopped before asking for a code. Tap the entry in \
@@ -3587,7 +3663,7 @@ index 048e534..0b0a0f6 100644
                  format!("no code request within {}", spoken(limits.code_request)),
              ));
          }
-@@ -736,7 +750,7 @@ async fn within_limits<T>(
+@@ -736,7 +822,7 @@ async fn within_limits<T>(
          .map_err(|_| {
              Fail::new(
                  format!(
@@ -3596,7 +3672,7 @@ index 048e534..0b0a0f6 100644
                      spoken(limits.code_entry)
                  ),
                  "code entry timed out",
-@@ -835,7 +849,7 @@ async fn take(
+@@ -835,7 +921,7 @@ async fn take(
                  _ => {
                      return Err(Fail::new(
                          "rootshell stopped offering the pairing file. Run `./siboot-pair.wasm` in \
@@ -3605,7 +3681,7 @@ index 048e534..0b0a0f6 100644
                          "",
                      ))
                  }
-@@ -846,13 +860,13 @@ async fn take(
+@@ -846,13 +932,13 @@ async fn take(
                  return Err(Fail::new(
                      "rootshell didn't answer: iOS has probably paused it. Check its Settings › \
                       Location Diary Mode is on Session Only, open rootshell for a moment, then \
@@ -3621,7 +3697,7 @@ index 048e534..0b0a0f6 100644
                      e.to_string(),
                  ))
              }
-@@ -880,7 +894,7 @@ async fn take(
+@@ -880,7 +966,7 @@ async fn take(
          return Ok(Taken::File);
      }
      Err(Fail::new(
@@ -3630,7 +3706,7 @@ index 048e534..0b0a0f6 100644
          "",
      ))
  }
-@@ -914,7 +928,7 @@ mod tests {
+@@ -914,7 +1000,7 @@ mod tests {
      };
  
      fn temp_home(tag: &str) -> PathBuf {
@@ -3639,7 +3715,7 @@ index 048e534..0b0a0f6 100644
          let _ = std::fs::remove_dir_all(&dir);
          std::fs::create_dir_all(&dir).unwrap();
          dir
-@@ -930,7 +944,7 @@ mod tests {
+@@ -930,7 +1016,7 @@ mod tests {
          HostSetup {
              bridge,
              advertise,
@@ -3648,7 +3724,7 @@ index 048e534..0b0a0f6 100644
              keepalive_dir: None,
              notify: false,
              limits: QUICK_LIMITS,
-@@ -1004,7 +1018,7 @@ mod tests {
+@@ -1004,7 +1090,7 @@ mod tests {
          let lines: Vec<&str> = calls.lines().collect();
          let advertise = lines
              .iter()
@@ -3657,7 +3733,7 @@ index 048e534..0b0a0f6 100644
              .expect("advertised");
          let words: Vec<&str> = advertise.split(' ').collect();
          // advertise <type> <name> <port> key=value…
-@@ -1018,7 +1032,7 @@ mod tests {
+@@ -1018,7 +1104,7 @@ mod tests {
          }
          assert!(words.contains(&format!("identifier={}", phone.host_identifier).as_str()));
          assert!(
@@ -3666,7 +3742,7 @@ index 048e534..0b0a0f6 100644
              "the advertisement wasn't withdrawn: {calls}"
          );
      }
-@@ -1030,8 +1044,8 @@ mod tests {
+@@ -1030,8 +1116,8 @@ mod tests {
          std::fs::write(home.join("minis-leftover"), b"").unwrap();
          pair_once(&home, Some(Bridge::in_dir(&stub))).await;
          let calls = std::fs::read_to_string(home.join("minis-calls.log")).unwrap();
@@ -3677,7 +3753,7 @@ index 048e534..0b0a0f6 100644
          assert!(withdrawn < advertised, "{calls}");
      }
  
-@@ -1045,7 +1059,7 @@ mod tests {
+@@ -1045,7 +1131,7 @@ mod tests {
          std::fs::write(home.join("minis-deny-once"), b"").unwrap();
          pair_once(&home, Some(Bridge::in_dir(&stub))).await;
          let calls = std::fs::read_to_string(home.join("minis-calls.log")).unwrap();
@@ -3686,7 +3762,7 @@ index 048e534..0b0a0f6 100644
          assert!(!home.join("minis-deny-once").exists());
      }
  
-@@ -1060,7 +1074,7 @@ mod tests {
+@@ -1060,7 +1146,7 @@ mod tests {
          let identity = Identity::load(&out, &home).await;
          let failure = run_host(listener, setup, identity, &out, &home).await.err().unwrap();
          assert!(failure.advice.contains("can't advertise"), "{}", failure.advice);
@@ -3695,7 +3771,7 @@ index 048e534..0b0a0f6 100644
      }
  
      #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-@@ -1086,7 +1100,7 @@ mod tests {
+@@ -1086,7 +1172,7 @@ mod tests {
              let calls = std::fs::read_to_string(&log).unwrap();
              assert!(
                  !calls.contains("apple-player stop"),
@@ -3704,7 +3780,7 @@ index 048e534..0b0a0f6 100644
              );
              std::fs::remove_file(&marker).unwrap();
              paired
-@@ -1096,12 +1110,12 @@ mod tests {
+@@ -1096,12 +1182,12 @@ mod tests {
          phone.expect("phone paired");
          let calls = std::fs::read_to_string(&log).unwrap();
          let played = calls.find("apple-player play").expect("the silence played");
@@ -3720,7 +3796,7 @@ index 048e534..0b0a0f6 100644
          assert!(ready < code, "{calls}");
      }
  
-@@ -1227,7 +1241,7 @@ mod tests {
+@@ -1227,7 +1313,7 @@ mod tests {
          let empty = home.join("no-commands");
          std::fs::create_dir_all(&empty).unwrap();
          let why = can_pair_here(&Bridge::in_dir(&empty)).await.err().unwrap();
@@ -3729,7 +3805,7 @@ index 048e534..0b0a0f6 100644
  
          let stub = fake_iphone::minis_stub(&home);
          assert_eq!(can_pair_here(&Bridge::in_dir(&stub)).await, Ok(true));
-@@ -1249,7 +1263,7 @@ mod tests {
+@@ -1249,7 +1335,7 @@ mod tests {
      // ------------------------------------------------------------ rootshell
  
      fn a_pairing_file() -> Vec<u8> {
@@ -3738,8 +3814,51 @@ index 048e534..0b0a0f6 100644
      }
  
      /// siboot-pair's side of the hand-off (rootshell/src/main.rs, `offer`):
+@@ -1273,6 +1359,42 @@ mod tests {
+         addr
+     }
+ 
++    // ------------------------------------------------------------ checking a pairing
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
++    async fn a_saved_pairing_that_gets_no_answer_is_kept_and_not_paired_again() {
++        let home = temp_home("no-answer");
++        let path = home.join("rp_pairing_file.plist");
++        std::fs::write(&path, a_pairing_file()).unwrap();
++        // Takes each connection and hangs up: the iPhone says neither yes nor no.
++        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
++        let device = listener.local_addr().unwrap();
++        tokio::spawn(async move {
++            while let Ok((conn, _)) = listener.accept().await {
++                drop(conn);
++            }
++        });
++        let args = Args {
++            command: crate::Command::Connect,
++            turn_on: false,
++            verbose: false,
++            plain: true,
++            web: None,
++            device,
++            home: home.clone(),
++            pairing_file: Some(path.clone()),
++            apple_id: None,
++            ipa: None,
++            anisette: None,
++            udid: None,
++            out: None,
++        };
++        let failure = ensure(&args, &path).await.err().expect("it stops");
++        // Pairing again would have reached for the pairing bridge, which this test has none of.
++        assert_eq!(failure.advice, VERIFY_FAILED, "{}", failure.raw);
++        assert!(path.exists(), "the pairing was kept");
++    }
++
+     fn typing(codes: &'static [&'static str]) -> impl FnMut() -> Option<String> {
+         let mut codes = codes.iter();
+         move || codes.next().map(|c| c.to_string())
 diff --git a/minis/src/preflight.rs b/minis/src/preflight.rs
-index e13b5e8..12d8ee5 100644
+index e13b5e8..fc90414 100644
 --- a/minis/src/preflight.rs
 +++ b/minis/src/preflight.rs
 @@ -31,12 +31,12 @@ pub async fn run(args: &Args) -> Result<bool> {
@@ -3759,13 +3878,15 @@ index e13b5e8..12d8ee5 100644
              }
              Err(why) => ui::warn(&format!(
                  "{why} The pairing then has to come from a file saved before, or from rootshell."
-@@ -107,6 +107,53 @@ pub struct Found {
+@@ -107,6 +107,56 @@ pub struct Found {
      pub name: Option<String>,
  }
  
-+/// The first port of the dynamic range on this device that answers the RPPairing handshake. Used
-+/// after a first pairing, when the device has just started its pairing service on a port of its own.
-+pub async fn discover(near: SocketAddr) -> Option<SocketAddr> {
++/// Every port of the dynamic range on this device that answers the RPPairing handshake, lowest
++/// first. Used after a first pairing, when the device has just started its pairing service on a
++/// port of its own, and when a saved pairing gets no answer. An answer proves an RPPairing
++/// listener, not the one that knows this host's pairing.
++pub async fn discover_all(near: SocketAddr) -> Vec<SocketAddr> {
 +    use std::sync::atomic::{AtomicU32, Ordering};
 +    use std::sync::Arc;
 +    let ip = near.ip();
@@ -3801,19 +3922,20 @@ index e13b5e8..12d8ee5 100644
 +    }
 +    open.sort_unstable();
 +    ui::detail(&format!("open ports on {ip}: {open:?}"));
++    let mut answering = Vec::new();
 +    for port in open {
 +        let addr = SocketAddr::new(ip, port);
 +        if probe(addr).await.is_ok() {
-+            return Some(addr);
++            answering.push(addr);
 +        }
 +    }
-+    None
++    answering
 +}
 +
  /// Ask the iPhone's RPPairing listener for its handshake, as the first message
  /// of a connection does. A reply proves the VPN route, Developer Mode and the
  /// service all at once.
-@@ -166,7 +213,7 @@ fn unreachable(addr: SocketAddr, e: &std::io::Error) -> Fail {
+@@ -166,7 +216,7 @@ fn unreachable(addr: SocketAddr, e: &std::io::Error) -> Fail {
          // EPERM: iOS refused the route itself, which is what happens with no VPN
          // carrying it (or with the iPhone's own Wi-Fi address as the target).
          Some(1) => format!(
@@ -3925,10 +4047,44 @@ index a3ef7e5..1f5b061 100644
          ));
          std::fs::create_dir_all(&dir).unwrap();
 diff --git a/minis/src/tunnel.rs b/minis/src/tunnel.rs
-index 273443f..d12d7db 100644
+index 273443f..4893ec5 100644
 --- a/minis/src/tunnel.rs
 +++ b/minis/src/tunnel.rs
-@@ -97,13 +97,13 @@ pub async fn open(addr: SocketAddr, path: &Path) -> Result<Connection> {
+@@ -46,8 +46,31 @@ pub struct DeviceInfo {
+ /// Pair-verify with the file at `path`, and nothing more: does this iPhone
+ /// still trust it?
+ pub async fn verify(addr: SocketAddr, path: &Path) -> Result<()> {
+-    let mut file = read_pairing(path).await?;
+-    pair_verified(addr, &mut file).await.map(|_| ())
++    check(addr, path).await.map_err(Unverified::into_fail)
++}
++
++/// Why a pairing check did not go through.
++pub enum Unverified {
++    /// The iPhone answered and turned this pairing down (it was removed in Settings, or the
++    /// iPhone was reset), or there is no readable pairing file: only a new pairing helps.
++    Refused(Fail),
++    /// No answer, or the conversation broke off before the iPhone said either way: pairing
++    /// again cannot help, since the iPhone may well still trust this host.
++    NoAnswer(Fail),
++}
++
++impl Unverified {
++    pub fn into_fail(self) -> Fail {
++        match self {
++            Self::Refused(f) | Self::NoAnswer(f) => f,
++        }
++    }
++}
++
++/// `verify`, telling a refusal apart from no answer.
++pub async fn check(addr: SocketAddr, path: &Path) -> std::result::Result<(), Unverified> {
++    let mut file = read_pairing(path).await.map_err(Unverified::Refused)?;
++    verified(addr, &mut file).await.map(|_| ())
+ }
+ 
+ /// The whole tunnel.
+@@ -97,13 +120,13 @@ pub async fn open(addr: SocketAddr, path: &Path) -> Result<Connection> {
      .await?;
      let client_ip: IpAddr = tunnel.info.client_address.parse().map_err(|e| {
          Fail::new(
@@ -3944,7 +4100,7 @@ index 273443f..d12d7db 100644
              format!("{e}"),
          )
      })?;
-@@ -190,7 +190,7 @@ async fn read_pairing(path: &Path) -> Result<RpPairingFile> {
+@@ -190,7 +213,7 @@ async fn read_pairing(path: &Path) -> Result<RpPairingFile> {
      RpPairingFile::read_from_file(path).await.map_err(|e| {
          Fail::new(
              format!(
@@ -3953,15 +4109,77 @@ index 273443f..d12d7db 100644
                  path.display()
              ),
              chain(&e),
-@@ -227,7 +227,7 @@ async fn pair_verified(
+@@ -205,35 +228,58 @@ async fn pair_verified(
+     addr: SocketAddr,
+     file: &mut RpPairingFile,
+ ) -> Result<RemotePairingClient<RpPairingSocket<TcpStream>>> {
++    verified(addr, file).await.map_err(Unverified::into_fail)
++}
++
++async fn verified(
++    addr: SocketAddr,
++    file: &mut RpPairingFile,
++) -> std::result::Result<RemotePairingClient<RpPairingSocket<TcpStream>>, Unverified> {
+     let stream = match timeout(Duration::from_secs(10), TcpStream::connect(addr)).await {
+         Ok(Ok(s)) => s,
+-        Ok(Err(e)) => return Err(Fail::new(
++        Ok(Err(e)) => return Err(Unverified::NoAnswer(Fail::new(
+             format!(
+                 "Couldn't reach this iPhone at {addr}. Connect LocalDevVPN, and check Wi-Fi is on."
+             ),
+             e.to_string(),
+-        )),
++        ))),
+         Err(_) => {
+-            return Err(Fail::new(
++            return Err(Unverified::NoAnswer(Fail::new(
+                 format!("Nothing answered at {addr}. Connect LocalDevVPN, and check Wi-Fi is on."),
+                 "connect timed out",
+-            ))
++            )))
+         }
+     };
+     let mut rpc = RemotePairingClient::new(RpPairingSocket::new(stream), HOSTNAME);
+-    step("greeting the iPhone", 10, rpc.attempt_pair_verify()).await?;
++    step("greeting the iPhone", 10, rpc.attempt_pair_verify())
++        .await
++        .map_err(Unverified::NoAnswer)?;
+     ui::activity("checking the pairing with it");
+     match timeout(Duration::from_secs(15), rpc.validate_pairing(file)).await {
          Ok(Ok(())) => Ok(rpc),
-         Ok(Err(e)) => Err(Fail::new(
-             "This iPhone doesn't accept the pairing file (it was removed in Settings, or the \
+-        Ok(Err(e)) => Err(Fail::new(
+-            "This iPhone doesn't accept the pairing file (it was removed in Settings, or the \
 -             iPhone was reset). Pair again in rootshell (`./siboot-pair.wasm`), then run siboot again.",
-+             iPhone was reset). Pair again in rootshell (`./siboot-pair.wasm`), then run PallasBoot again.",
-             chain(&e),
-         )),
-         Err(_) => Err(Fail::new(
+-            chain(&e),
+-        )),
+-        Err(_) => Err(Fail::new(
++        Ok(Err(e)) => {
++            let fail = Fail::new(
++                "This iPhone doesn't accept the pairing file (it was removed in Settings, or the \
++                 iPhone was reset). Pair again in rootshell (`./siboot-pair.wasm`), then run PallasBoot again.",
++                chain(&e),
++            );
++            // Only the iPhone's own error answer is a refusal; a closed socket or an answer this
++            // host can't read says nothing about whether it still trusts the pairing.
++            if matches!(
++                e,
++                idevice::IdeviceError::RemotePairing(
++                    idevice::remote_pairing::errors::RemotePairingError::PairVerifyFailed
++                )
++            ) {
++                Err(Unverified::Refused(fail))
++            } else {
++                Err(Unverified::NoAnswer(fail))
++            }
++        }
++        Err(_) => Err(Unverified::NoAnswer(Fail::new(
+             "The iPhone stopped answering while checking the pairing.",
+             "pair-verify timed out",
+-        )),
++        ))),
+     }
+ }
+ 
 diff --git a/minis/src/ui.rs b/minis/src/ui.rs
 index ea02e9d..a41ae5c 100644
 --- a/minis/src/ui.rs

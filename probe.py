@@ -18,6 +18,44 @@ import urllib.request
 CONFIG = json.loads(Path(os.environ['PALLASBOOT_CONFIG']).read_text())
 ROOT = Path(os.environ['SIBOOT_PALLAS_BIN'])
 DISCOVERY = Path('/root/workspace/.pallasboot-probe.json')
+# Every line the signer prints while it pairs and checks the pairing, for setup.py: the causes of a
+# failed check appear only here (the job's own output keeps 2 KB, and only its end).
+JOB_LOG = Path('/root/workspace/.pallasboot-job.log')
+
+
+class JobLog:
+    LIMIT = 64 * 1024
+
+    def __init__(self, file):
+        self.file, self.size = file, 0
+
+    def write(self, line):
+        if not self.file or self.size > self.LIMIT:
+            return
+        stamp = time.strftime('%H:%M:%S')
+        text = f'{stamp} {line}\n'
+        self.size += len(text)
+        try:
+            self.file.write(text)
+            self.file.flush()
+        except OSError:
+            self.file = None
+
+    def close(self):
+        if self.file:
+            self.file.close()
+            self.file = None
+
+
+def job_log():
+    # The workspace is the agent's: whatever is at that name goes (a link goes itself, not what it
+    # points at), and the new file is created without following one.
+    try:
+        JOB_LOG.unlink(missing_ok=True)
+        fd = os.open(JOB_LOG, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        return JobLog(os.fdopen(fd, 'w'))
+    except OSError:
+        return JobLog(None)
 
 
 def ports():
@@ -103,6 +141,14 @@ def keychain(step, home):
     return vault.quietly(getattr(vault, step), plugin, home)
 
 
+def runner_ui():
+    from importlib.util import spec_from_file_location, module_from_spec
+    spec = spec_from_file_location('runner_ui', Path(__file__).with_name('runner-ui.py'))
+    ui = module_from_spec(spec)
+    spec.loader.exec_module(ui)
+    return ui
+
+
 def record_install(home, port):
     receipt = json.loads((home / 'runner-receipt.json').read_text())
     reply = bridge(action='renewal', op='installed', expires=receipt['expires'], port=port)
@@ -149,8 +195,9 @@ async def run(port, ipa=None):
     # After a reinstall: bring back the pairing and sign-in kept in the keychain before using them.
     keychain('restore', home)
     if ipa and os.environ.get('PALLAS_RENEWAL') == '1':
+        runner_ui().prefer_server(str(home))
         proc = await asyncio.create_subprocess_exec(str(ROOT/'pallasboot'), 'runner', '--plain', '--terminal',
-            '--home', str(home), '--ipa', ipa, '--port', str(port), '--anisette', 'https://ani.iloader.app',
+            '--home', str(home), '--ipa', ipa, '--port', str(port),
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         async for raw in proc.stdout:
             line = raw.decode(errors='replace').strip()
@@ -179,6 +226,7 @@ async def run(port, ipa=None):
 
     control = await asyncio.start_unix_server(forward, path=sock)
     bridge(action='stage', value='正在连接')
+    bridge(action='phase', value='connect')
     proc = await asyncio.create_subprocess_exec(str(ROOT/'pallasboot'), 'connect', '--plain', '--terminal',
         '--home', str(home), '--port', str(port),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
@@ -191,11 +239,16 @@ async def run(port, ipa=None):
 
     pulse = asyncio.create_task(heartbeat())
     tunnel_verified = False
+    stopped = ''
+    log = job_log()
     try:
         async for raw in proc.stdout:
             line = raw.decode(errors='replace').strip()
             code = re.search(r'Pairing code:\s*(\d{3})\s*(\d{3})', line)
             found = re.search(r'OK pairing service found at [\d.]+:(\d+)', line)
+            log.write('Pairing code: (shown on the card)' if code else line)
+            if line.startswith('Stopped:'):
+                stopped = line.removeprefix('Stopped:').strip()
             if found:
                 # A first pairing brought the device's pairing service up on its own port.
                 port = int(found.group(1))
@@ -212,21 +265,26 @@ async def run(port, ipa=None):
                                   'OK paired with', 'Settings connected:', 'paired: go back')):
                 print(line, flush=True)
         result = await proc.wait()
+        log.write(f'exit {result}')
         passed = result == 0 and tunnel_verified
-        bridge(action='stage', value='配对隧道已验证' if passed else '验证未完成')
         if passed:
+            bridge(action='stage', value='配对隧道已验证')
+        elif re.fullmatch(r'[a-z_]{3,40}', stopped):
+            # A code (pairing.rs VERIFY_FAILED): setup.py and the card tell it from a pairing that never finished.
+            bridge(action='stage', value='签装失败：' + stopped)
+        else:
+            bridge(action='stage', value='验证未完成')
+        if passed:
+            bridge(action='phase', value='paired')
             keychain('backup', home)
         if passed and ipa:
-            from importlib.util import spec_from_file_location, module_from_spec
-            spec = spec_from_file_location('runner_ui', Path(__file__).with_name('runner-ui.py'))
-            ui = module_from_spec(spec)
-            spec.loader.exec_module(ui)
-            result = await ui.run(ROOT, home, ipa, port, CONFIG, bridge, relay)
+            result = await runner_ui().run(ROOT, home, ipa, port, CONFIG, bridge, relay)
             if result == 0:
                 record_install(home, port)
             return result
         return 0 if passed else (result or 1)
     finally:
+        log.close()
         pulse.cancel()
         if proc.returncode is None:
             proc.kill()

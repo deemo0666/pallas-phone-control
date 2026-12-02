@@ -541,7 +541,7 @@ async def sign(site, ipa):
     out = Path(tempfile.mkdtemp(prefix='reveal-', dir=os.environ.get('TMPDIR', '/tmp')))
     try:
         command = ['reveal', '--web', '--home', str(HOME), '--ipa', str(ipa), '--udid', site.udid,
-                   '--out', str(out), '--anisette', 'https://ani.iloader.app']
+                   '--out', str(out)]
         result = await signer_ui.run(ROOT, HOME, ipa, None, probe.CONFIG, probe.bridge, probe.relay, command=command,
                                      stages={'OK Runner signed for this device'}, success='正在准备安装页')
         if result != 0:

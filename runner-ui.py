@@ -9,6 +9,22 @@ DONE = '手机操控已安装并已连接 Pallas'
 TRUST = '组件已装好，等待信任'
 INSTALL_STAGES = {'OK Personal Team profile verified and runner signed', 'OK Runner installation confirmed',
                   'OK Pallas runner installed and linked'}
+# The signer's numbered steps, as the phases Pallas draws its bar from (index.cjs PHASES).
+PHASES = {'[4/7]': 'signin', '[5/7]': 'sign', '[6/7]': 'install', '[7/7]': 'link'}
+# The anisette server a first sign-in starts on.
+ANISETTE = 'https://ani.iloader.app'
+
+
+def prefer_server(home):
+    """The signer tries the server that last worked, then its other ones; a new install starts on
+    ANISETTE. Not pinned with --anisette: a pin leaves no way around a server this network blocks."""
+    try:
+        os.makedirs(home, mode=0o700, exist_ok=True)
+        fd = os.open(os.path.join(home, 'anisette-server'), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except OSError:
+        return
+    with os.fdopen(fd, 'w') as record:
+        record.write(ANISETTE)
 
 
 # `command` replaces the runner arguments (reveal.py signs without a device); `stages` are the
@@ -35,13 +51,15 @@ async def run(root, home, ipa, port, config, bridge, relay, command=None, stages
     process = None
     outcome = '签装中断'
     try:
-        argv = command or ['runner', '--web', '--home', str(home), '--ipa', str(ipa), '--port', str(port),
-                           '--anisette', 'https://ani.iloader.app']
+        argv = command or ['runner', '--web', '--home', str(home), '--ipa', str(ipa), '--port', str(port)]
+        prefer_server(str(home))
         process = await asyncio.create_subprocess_exec(str(root/'pallasboot'), *argv,
             env=env, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         seen = set()
         async for raw in process.stdout:
             line = raw.decode(errors='replace').strip()
+            if line[:5] in PHASES:
+                bridge(action='phase', value=PHASES[line[:5]])
             if line in stages:
                 seen.add(line)
                 print(line, flush=True)
@@ -58,8 +76,10 @@ async def run(root, home, ipa, port, config, bridge, relay, command=None, stages
             elif "couldn't serve the page" in line:
                 raise RuntimeError('签装器无法监听本机登录页面')
             elif line == 'OK Existing Apple session verified':
+                bridge(action='phase', value='sign')
                 print('已复用本机 Apple 登录', flush=True)
             elif 'Apple 7460' in line and not line.startswith('Stopped:'):
+                bridge(action='phase', value='certificate')
                 print('Apple 开发证书名额已满（Apple 7460），等待在登录页上选择', flush=True)
             elif line.startswith('[4/7]'):
                 print('等待在登录页上登录免费 Apple 账号', flush=True)
