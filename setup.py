@@ -157,7 +157,7 @@ def until(expires):
 
 def failure_of(stage, lines):
     """The reason of the last job that ended without installing, or None."""
-    stopped = next((s for s in reversed(lines) if s.startswith(('Stopped:', '签装失败', '本机签装目录不可写'))), None)
+    stopped = next((s for s in reversed(lines) if s.startswith(('Stopped:', '签装失败', '签装中断', '本机签装目录不可写'))), None)
     if stage in (DONE, REVEALED):
         return None
     if stage.startswith(('签装失败', '签装中断')) or stage == '验证未完成':
@@ -238,8 +238,14 @@ def status(detect=True):
         return 'turn_on_developer_mode'
 
     reason = failure_of(state['stage'], lines)
+    # Older versions only left an install log on disk. Recover their unambiguous
+    # identification and page errors even when upgrading after the delay.
+    retry_reveal = state.get('revealJob') or any(marker in (reason or '') for marker in (
+        '没等到「Pallas 识别本机」装好', '识别本机链接已失效', '安全链接没有建立', '安全链接暂时打不开'))
     if reason:
         say('last_result', reason)
+        if retry_reveal:
+            say('retry', 'reveal')
         if classify(reason) == 'verify_failed':
             for line in pairing_checks():
                 say('pairing_check', line)
@@ -256,9 +262,15 @@ def status(detect=True):
     old = too_old(state)
     if old:
         return refuse_old(old)
+    # A finished job released its VPN. Probing it now can turn a failure into an
+    # automatic "start" loop. Revealing Developer Mode doesn't use that VPN at all.
+    if reason:
+        step = 'retry_reveal' if retry_reveal else 'failed'
+        say('next', step)
+        return step
     if not detect:
-        say('next', 'failed' if reason else 'start')
-        return 'failed' if reason else 'start'
+        say('next', 'start')
+        return 'start'
     found = bridge(timeout=90, action='detect')
     lan = (found.get('lanError') or {}).get('code')
     say('local_network', {'authorization_denied': 'denied', 'no_lan_services': 'unavailable'}.get(lan, 'ok'))
@@ -275,7 +287,6 @@ def status(detect=True):
             # first; an earlier failure to find the service is no reason to stop.
             'port_unknown' if not port and files['pairing'] else
             'start' if not port else
-            'failed' if reason else
             'renew' if expires else 'start')
     say('next', step)
     return step

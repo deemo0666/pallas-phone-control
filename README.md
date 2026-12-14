@@ -36,6 +36,8 @@ When setup finishes, the agent verifies it by opening Calculator and computing 3
 
 Tell the agent; it runs `setup.sh reveal`. You will be asked to open a link in Safari, install a small "identify this device" profile (it only reports the device UDID, model and OS version, and leaves no settings behind), and then tap Install on a signing page. After that, **Developer Mode** appears under **Settings → Privacy & Security**. Turn it on, restart, and return to Pallas to continue setup.
 
+If your iPhone shows **Security Delay in Progress**, wait for the system notification. The identification link expires after 15 minutes. If it has expired, return to Pallas after the notification and tap **Retry** or ask Pallas to identify the device again. Download the profile from the new card.
+
 ### Certificate limit (Apple error 7460)
 
 Your Apple ID has reached its development-certificate limit. The signing page lets you either keep your existing certificates and exit, or revoke one. Revoking a certificate affects other apps signed with it.

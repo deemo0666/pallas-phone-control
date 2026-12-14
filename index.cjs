@@ -114,7 +114,15 @@ exports.statusView = statusView;
 function stopReason(output, code) {
   if (output?.includes('本机签装目录不可写。')) return '签装中断：本机签装目录不可写。';
   const stopped = output?.split('\n').filter(line => line.startsWith('Stopped:')).pop();
-  return stopped ? '签装失败：' + stopped.slice('Stopped:'.length).trim().slice(0, 150) : '签装中断（退出码 ' + code + '）';
+  if (stopped) return '签装失败：' + stopped.slice('Stopped:'.length).trim().slice(0, 150);
+  // The remaining output can include private paths, URLs and signer data. Recognize
+  // specific preparation failures without putting the raw traceback in the workspace.
+  if (output?.includes('No space left on device')) return '签装中断：设备存储空间不足';
+  if (output?.includes('Another pallasboot job is running.')) return '签装中断：已有签装任务在运行';
+  if (/package asset checksum:|missing package asset:|(?:ScreenRunner\.ipa|pallasboot-runner-aarch64): FAILED/.test(output)) {
+    return '签装中断：签装文件缺失或校验失败';
+  }
+  return '签装中断（退出码 ' + code + '）';
 }
 
 function knock(port, ms = 1500, host = DEVICE) {
@@ -217,6 +225,8 @@ const hostHook = (name, old) => globalThis[Symbol.for('dsh.ios.' + name)] ?? glo
 // Workspace files from before the PallasBoot rename (plugin 0.6.x).
 const OLD_FILES = {'.siboot-trust-pending':'.pallasboot-trust-pending', '.siboot-install.log':'.pallasboot-install.log', '.siboot-listener.log':'.pallasboot-listener.log'};
 const INSTALL_LOG = '.pallasboot-install.log';
+const IDENTIFICATION_EXPIRED = '签装中断：识别本机链接已失效';
+const IDENTIFY_MS = 15 * 60 * 1000; // reveal.py WAIT, also measured on the phone across suspension
 
 exports.start = function start(workspace, call, scheduler, perform, authorize = nativeApproval) {
   const key = randomBytes(32).toString('hex');
@@ -239,7 +249,24 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
   // The relay's port can move when it listens again (listen-again.cjs).
   const signerPage = () => webRelay && signerPath ? 'http://127.0.0.1:' + webRelay.port + signerPath : undefined;
   let owned, advertising = false, closed = false, stage = 'waiting', pin = '', expires = 0;
-  let installing = false, reveal, link, phase;
+  let installing = false, reveal, link, phase, revealJob = false, identifyUntil = 0;
+  // iOS can end Pallas in Settings during a security delay. The HTTPS callback belongs
+  // to the old process. Remember only the unfinished step, never its URL or device ID.
+  const identifying = path.join(workspace, '.pallasboot-identifying');
+  function markIdentifying(pending) {
+    try { pending ? writeResult(identifying, '') : fs.rmSync(identifying, {force:true}); } catch {}
+  }
+  try {
+    const marker = fs.lstatSync(identifying);
+    if (marker.isFile() && Date.now() - marker.mtimeMs < 24 * 3600000) {
+      stage = IDENTIFICATION_EXPIRED;
+      revealJob = true;
+    } else markIdentifying(false);
+  } catch {}
+  const clearResult = () => {
+    markIdentifying(false);
+    try { fs.rmSync(path.join(workspace, INSTALL_LOG), {force:true}); } catch {}
+  };
   // The runner is in and the job only winds up (saves the renewal plan, the keychain copy): the stage
   // stays TRUSTING until it ends, so setup tells the agent to send the person to trust right away.
   let installedEnd = false;
@@ -327,6 +354,8 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
           if (result.exitCode !== 0) throw Error('签装数据未能清除');
           scheduler.action('reset');
           trust(false);
+          clearResult();
+          revealJob = false;
           // The keychain copy would bring everything back at the next install.
           await globalThis[Symbol.for('dsh.ios.pallasBootSigningVault')]?.save('');
           webRelay?.close(); webRelay = undefined; signerPath = undefined;
@@ -348,7 +377,12 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
         }
         reply = {ok:true};
       } else if (args.action === 'state') {
-        reply = {ok:true,data:{stage, phase:installing ? phase : undefined, code:Date.now() < expires, signerPage:!!signerPage(), installing, reveal, link:reader || job ? link : undefined, trustPending:fs.existsSync(trustFile),
+        // The guest's timers can pause with the app. Hide the old link immediately,
+        // then let the guest close the HTTPS service and finish the existing job.
+        const identificationExpired = reveal === 'identify' && identifyUntil > 0 && Date.now() >= identifyUntil;
+        reply = {ok:true,data:{stage, phase:installing ? phase : undefined, code:Date.now() < expires, signerPage:!!signerPage(), installing, revealJob,
+                               identificationExpired, reveal:identificationExpired ? undefined : reveal,
+                               link:!identificationExpired && (reader || job) ? link : undefined, trustPending:fs.existsSync(trustFile),
                                // The iOS kernel, for setup.py to tell the system version (Pallas 0.5.5 writes none).
                                kernel:process.env.DSH_IOS_SHELL_MODULE ? os.release() : null,
                                view:origin() + (reader || job ? '/' + viewKey : '/status')}};
@@ -359,7 +393,9 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
           installing = true;
           stage = 'waiting'; pin = ''; expires = 0; reveal = undefined; link = undefined; installedEnd = false;
           const kind = args.mode === 'reveal' ? 'reveal' : 'install';
-          phase = kind === 'reveal' ? 'prepare' : undefined;
+          revealJob = kind === 'reveal';
+          phase = revealJob ? 'prepare' : undefined;
+          clearResult();
           Promise.resolve().then(() => authorize(kind)).then(() => {
             if (closed) throw Error('签装已取消');
             return run(kind, args.port, args.newLogin === true);
@@ -367,8 +403,10 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
             if (installedEnd) { installedEnd = false; stage = INSTALLED; }
             // A job that dies before saying how it ended leaves its last step: say why instead.
             if (code !== 0 && !ENDED.test(stage)) stage = stopReason(output, code);
+            if (stage === '请打开开发者模式') { revealJob = false; markIdentifying(false); }
             if (code === 0 && stage === INSTALLED) trust(true);
-            writeResult(path.join(workspace, INSTALL_LOG), stage);
+            // Storage may be full. Keep the job's result even if we cannot save it.
+            try { writeResult(path.join(workspace, INSTALL_LOG), stage); } catch {}
           })
             .catch(e => { stage = '签装中断：' + String(e.message).slice(0, 160); })
             .finally(() => {
@@ -383,6 +421,9 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
       } else if (args.action === 'reveal') {
         reveal = REVEAL_STEPS.includes(args.step) ? args.step : undefined;
         link = typeof args.link === 'string' && REVEAL_LINK.test(args.link) ? args.link : undefined;
+        identifyUntil = reveal === 'identify' && link ? Date.now() + IDENTIFY_MS : 0;
+        if (revealJob && reveal === 'identify' && link) markIdentifying(true);
+        if (args.stage === '已识别本机，正在签名' || reveal === 'install' || reveal === 'enable') markIdentifying(false);
         if (typeof args.stage === 'string' && args.stage) stage = args.stage.slice(0, 180);
       } else if (args.action === 'web-relay') {
         const relayKey = randomBytes(32).toString('hex');

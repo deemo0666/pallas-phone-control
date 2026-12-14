@@ -4,9 +4,12 @@
 The same snapshot of Apple's signed image Pallas's Mac installer uses; iOS verifies its
 personalized ticket, and the hashes pin the download.
 """
+import errno
 import hashlib
+import http.client
 import os
 from pathlib import Path
+import urllib.error
 import urllib.request
 
 BASE = ('https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/e2aaeac89ca8fa56c2fa1f144d182994e07a525b/'
@@ -26,7 +29,7 @@ def digest(path):
     return h.hexdigest()
 
 
-def main():
+def prepare():
     home = Path(os.environ.get('PALLAS_SIGN_HOME', '/root/.pallasboot')) / 'ddi'
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     for name, want in FILES.items():
@@ -39,14 +42,26 @@ def main():
             with urllib.request.urlopen(BASE + name, timeout=120) as res, open(part, 'wb') as out:
                 while chunk := res.read(1 << 20):
                     out.write(chunk)
-        except OSError as error:
+            if digest(part) != want:
+                raise SystemExit('Stopped: 开发者运行环境校验失败')
+            os.replace(part, path)
+        finally:
             part.unlink(missing_ok=True)
-            # The plugin shows the Stopped: line as the reason (index.cjs).
-            raise SystemExit(f'Stopped: 开发者运行环境下载失败，连不上 raw.githubusercontent.com（{error}）'[:200])
-        if digest(part) != want:
-            part.unlink(missing_ok=True)
-            raise SystemExit('Stopped: 开发者运行环境校验失败')
-        os.replace(part, path)
+
+
+def main():
+    # The plugin keeps only the Stopped: line. Don't forward arbitrary HTTP response data.
+    try:
+        prepare()
+    except (OSError, http.client.HTTPException) as error:
+        # HTTPError also has a filename (the requested URL), not a local file.
+        if isinstance(error, OSError) and not isinstance(error, urllib.error.URLError):
+            if error.errno in (errno.ENOSPC, errno.EDQUOT):
+                raise SystemExit('Stopped: 设备存储空间不足')
+            if error.filename or error.errno in (errno.EROFS, errno.EACCES, errno.EIO):
+                raise SystemExit('Stopped: 本机签装目录不可写。')
+        detail = 'HTTP ' + str(error.code) if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+        raise SystemExit(f'Stopped: 开发者运行环境下载失败，连不上 raw.githubusercontent.com（{detail}）')
 
 
 if __name__ == '__main__':

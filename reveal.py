@@ -13,6 +13,7 @@ itself running in the background while the job runs (PairingKeepAlive).
 import asyncio
 import hashlib
 import html
+import http.client
 import io
 import os
 from pathlib import Path
@@ -489,11 +490,11 @@ def open_tunnel(binary, site):
             m = re.search(r'https://[a-z0-9-]+\.trycloudflare\.com', line)
             if m and 'url' not in found:
                 found['url'] = m.group()
-            if 'Registered tunnel connection' in line:
-                found['up'] = True
     threading.Thread(target=read, daemon=True).start()
-    deadline = time.time() + 90
-    while time.time() < deadline and not ('url' in found and found.get('up')):
+    # The log format varies. A successful challenge is the readiness check, even when
+    # cloudflared never prints its "Registered tunnel connection" line.
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline and 'url' not in found:
         if proc.poll() is not None:
             raise RuntimeError('安全链接没有建立')
         time.sleep(.5)
@@ -502,21 +503,33 @@ def open_tunnel(binary, site):
         raise RuntimeError('安全链接没有建立')
     site.base = found['url'] + '/' + site.token + '/'
     # The new hostname takes a few seconds to resolve; Safari must not be sent there before.
-    while time.time() < deadline:
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError('安全链接没有建立')
         try:
             with urllib.request.urlopen(site.base + 'ping', timeout=8) as res:
-                if res.read().decode() == site.challenge:
+                if res.read(len(site.challenge) + 1) == site.challenge.encode():
                     return proc
-        except OSError:
+        except (OSError, http.client.HTTPException):
             pass
         time.sleep(2)
     proc.kill()
     raise RuntimeError('安全链接暂时打不开')
 
 
-def wait(event, what):
-    if not event.wait(WAIT):
-        raise RuntimeError(f'等了 {WAIT // 60} 分钟没等到{what}')
+def wait_identification(event):
+    # The phone's wall clock advances even when iOS suspends the guest in Settings.
+    # Keep the local timeout too, including when the bridge is briefly reconnecting.
+    deadline = time.monotonic() + WAIT
+    while (left := deadline - time.monotonic()) > 0:
+        if event.wait(min(10, left)):
+            return
+        try:
+            if probe.plugin(action='state').get('identificationExpired'):
+                break
+        except (OSError, RuntimeError, ValueError, http.client.HTTPException):
+            pass
+    raise RuntimeError(f'等了 {WAIT // 60} 分钟没等到「Pallas 识别本机」装好')
 
 
 def package(out):
@@ -560,7 +573,7 @@ def main(ipa):
         tunnel = open_tunnel(cloudflared(), site)
         print('安全链接已建立', flush=True)
         step('identify', site.base, '请在 Safari 下载「Pallas 识别本机」，再到设置里安装')
-        wait(site.identified, '「Pallas 识别本机」装好')
+        wait_identification(site.identified)
         print('已识别本机', site.udid[:8] + '…', flush=True)
         step(stage='已识别本机，正在签名')
         try:
@@ -571,7 +584,8 @@ def main(ipa):
                 return 1
             raise
         step('install', site.base + 'install', '请在 Safari 打开安装页并点「安装」')
-        wait(site.manifest_fetched, 'Safari 打开安装页')
+        if not site.manifest_fetched.wait(WAIT):
+            raise RuntimeError(f'等了 {WAIT // 60} 分钟没等到Safari 打开安装页')
         # iOS checks the profile after it has the app; the switch appears around then.
         site.fetched.wait(90)
         step('enable', None, REVEALED)
