@@ -80,13 +80,17 @@ function create(workspace, run, windowMs = 48 * HOUR) {
       const tick = () => check().catch(e => { console.error('pallasboot renewal:', e.message); return false; });
       // Serialize check() and ddi() so they never race on install.sh's non-blocking flock;
       // a successful renewal already mounts the developer image.
+      // A saved pairing port can outlive the on-device installation. It is
+      // enough for an explicit ddi(), never for starting a VPN at app launch.
       tick().then(renewed => {
-        if (!renewed) return ddi().catch(e => console.error('pallasboot developer image:', e.message));
-      });
+        if (renewed || !timer) return;
+        const {expires} = read();
+        if (Number.isSafeInteger(expires) && expires > Date.now() / 1000) return ddi();
+      }).catch(e => console.error('pallasboot developer image:', e.message));
       timer = setInterval(tick, 15 * 60000);
       timer.unref?.();
     },
-    stop() { clearInterval(timer); }
+    stop() { clearInterval(timer); timer = undefined; }
   };
 }
 

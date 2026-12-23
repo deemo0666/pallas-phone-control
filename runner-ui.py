@@ -82,7 +82,7 @@ async def run(root, home, ipa, port, config, bridge, relay, command=None, stages
                 bridge(action='phase', value='certificate')
                 print('Apple 开发证书名额已满（Apple 7460），等待在登录页上选择', flush=True)
             elif line.startswith('[4/7]'):
-                print('等待在登录页上登录免费 Apple 账号', flush=True)
+                print('等待在登录页上登录安装用的免费 Apple 账号', flush=True)
             elif line.startswith('Stopped:'):
                 # Detailed upstream messages stay in the on-device page.
                 outcome = '签装失败：' + line.removeprefix('Stopped:').strip()[:120]

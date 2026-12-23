@@ -4,11 +4,13 @@
 
 手机操控是 [Pallas Agent](https://github.com/deemo0666/pallas-agent) 的可选插件，让 AI 操作 iPhone 或 iPad 上的其他 App。开通全程在设备上完成，不需要电脑。
 
-## 需要
+在 iOS / iPadOS 18–26 上，用 Mac 安装器装好组件并配对后，在 Pallas 的「手机操控」页打开开关即可使用（点 Pallas 的头像就能看到；旧版在「设置 › 能力」里）。插件会检查主 App 的当前状态，无需手机端签装记录。
+
+## 在设备上自行开通需要
 
 - iOS / iPadOS 27 或更新版本（在设备上自己配对是 iOS 27 才有的）。
 - 带本机引擎和本机 Linux shell 的 Pallas Agent。
-- 一个免费 Apple 账号（用于给设备上的执行器签名，只在签装页填写，不在聊天里输入）。
+- 一个安装用的免费 Apple 账号（只用来给设备上的执行器签名，只在签装页填写，不在聊天里输入，和 Pallas 账号无关）。
 - 开通和续期时能访问 Apple。
 
 ## 安装插件
@@ -26,9 +28,9 @@ Pallas 切到本机引擎，任选一种：
 
 1. 允许 iOS 添加「PallasBoot」VPN 配置（连到设备自身的本机隧道，流量不出手机）。
 2. 允许「本地网络」。
-3. 在设备内的签装页登录 Apple 账号。
+3. 在设备内的签装页登录安装用的 Apple 账号。
 4. 打开「设置 → 隐私与安全性 → 开发者模式 → 其他设备」，点「Pair with PallasBoot」，输入锁屏密码和状态页上的六位码。
-5. 打开 Pallas「设置 → 手机操控」的开关。
+5. 在 Pallas 的「手机操控」页打开开关（点 Pallas 的头像；旧版在「设置 › 能力」里）。
 
 完成后 agent 打开计算器按 37 × 19，读到 703 即开通成功，并告诉你组件到期时间和自动续期状态。之后也可以在「设置 → 手机操控」点「试一下手机操控」。
 
@@ -40,7 +42,7 @@ Pallas 切到本机引擎，任选一种：
 
 ### 证书名额已满（Apple 7460）
 
-Apple 账号的开发证书数量到了上限。签装页可以选择保留现有证书并退出，或撤销其中一张。撤销会影响用这张证书签名的其他 App。
+安装用的 Apple 账号的开发证书数量到了上限。签装页可以选择保留现有证书并退出，或撤销其中一张。撤销会影响用这张证书签名的其他 App。
 
 ## 自动续期
 
@@ -53,11 +55,11 @@ Apple 账号的开发证书数量到了上限。签装页可以选择保留现�
 这些命令通常由 agent 执行。路径里的版本号按实际版本替换。
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.0/setup.sh status        # 当前状态和下一步
-sh /root/workspace/pallasboot-runner-0.8.0/setup.sh start [--new-login]   # 开始签装；--new-login 换 Apple 账号
-sh /root/workspace/pallasboot-runner-0.8.0/setup.sh wait [秒]
-sh /root/workspace/pallasboot-runner-0.8.0/setup.sh reveal        # 让开发者模式出现
-sh /root/workspace/pallasboot-runner-0.8.0/renew.sh status        # 另有 enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.9/setup.sh status        # 当前状态和下一步
+sh /root/workspace/pallasboot-runner-0.8.9/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
+sh /root/workspace/pallasboot-runner-0.8.9/setup.sh wait [秒]
+sh /root/workspace/pallasboot-runner-0.8.9/setup.sh reveal        # 让开发者模式出现
+sh /root/workspace/pallasboot-runner-0.8.9/renew.sh status        # 另有 enable | disable | now
 ```
 
 `start` 报 `signing_home_unavailable` 时，重新启动 Pallas 后重试。

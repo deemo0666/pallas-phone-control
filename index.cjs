@@ -81,7 +81,7 @@ const PHASES = {
   prepare: [8, '正在准备…', '正在準備…', 'Getting ready…', '準備中…', '준비 중…', 'Preparando…', 'Préparation…', 'Wird vorbereitet…', 'Preparando…', 'Preparazione…', 'Подготовка…'],
   connect: [15, '正在连接这台设备…', '正在連接這台裝置…', 'Connecting to this device…', 'このデバイスに接続中…', '이 기기에 연결 중…', 'Conectando con este dispositivo…', 'Connexion à cet appareil…', 'Verbindung mit diesem Gerät…', 'Conectando a este aparelho…', 'Connessione a questo dispositivo…', 'Подключение к устройству…'],
   paired: [30, '已经配对，正在安装组件…', '已經配對，正在安裝元件…', 'Paired. Installing the component…', 'ペアリング済み。コンポーネントをインストール中…', '페어링됨. 구성 요소 설치 중…', 'Enlazado. Instalando el componente…', 'Jumelé. Installation du composant…', 'Gekoppelt. Komponente wird installiert…', 'Pareado. Instalando o componente…', 'Abbinato. Installazione del componente…', 'Пара создана. Установка компонента…'],
-  signin: [40, '正在登录 Apple 账号…', '正在登入 Apple 帳號…', 'Signing in to your Apple Account…', 'Appleアカウントにサインイン中…', 'Apple 계정에 로그인 중…', 'Iniciando sesión en tu Cuenta de Apple…', 'Connexion à votre Compte Apple…', 'Anmeldung beim Apple-Account…', 'Entrando na sua Conta Apple…', 'Accesso al tuo Account Apple…', 'Вход в учётную запись Apple…'],
+  signin: [40, '正在登录安装用的 Apple 账号…', '正在登入安裝用的 Apple 帳號…', 'Signing in to the Apple Account for installing…', 'インストール用のAppleアカウントにサインイン中…', '설치용 Apple 계정에 로그인 중…', 'Iniciando sesión en la Cuenta de Apple para instalar…', 'Connexion au Compte Apple pour l’installation…', 'Anmeldung beim Apple-Account für die Installation…', 'Entrando na Conta Apple usada para instalar…', 'Accesso all’Account Apple per l’installazione…', 'Вход в учётную запись Apple для установки…'],
   certificate: [45, '开发证书名额已满，请在签装页上选择', '開發憑證名額已滿，請在簽裝頁上選擇', 'No room for another certificate. Choose on the signing page.', '証明書の枠がいっぱいです。署名ページで選んでください', '인증서 자리가 없습니다. 서명 페이지에서 선택하세요', 'No caben más certificados. Elige en la página de firma.', 'Plus de place pour un certificat. Choisissez sur la page de signature.', 'Kein Platz für ein weiteres Zertifikat. Wähle auf der Signaturseite.', 'Não há espaço para outro certificado. Escolha na página de assinatura.', 'Non c’è spazio per un altro certificato. Scegli nella pagina di firma.', 'Нет места для сертификата. Выберите на странице подписи.'],
   sign: [55, '正在签名…', '正在簽署…', 'Signing…', '署名中…', '서명 중…', 'Firmando…', 'Signature…', 'Wird signiert…', 'Assinando…', 'Firma in corso…', 'Подписание…'],
   install: [75, '正在装到这台设备…', '正在安裝到這台裝置…', 'Installing on this device…', 'このデバイスにインストール中…', '이 기기에 설치 중…', 'Instalando en este dispositivo…', 'Installation sur cet appareil…', 'Wird auf diesem Gerät installiert…', 'Instalando neste aparelho…', 'Installazione su questo dispositivo…', 'Установка на устройство…'],
@@ -377,10 +377,13 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
         }
         reply = {ok:true};
       } else if (args.action === 'state') {
+        // Only the setup client needs this. Avoid asking the native setup card about itself
+        // on every progress poll. A signer's receipt cannot describe a Mac installation.
+        const phoneControl = reader || job ? undefined : await globalThis[Symbol.for('dsh.ios.phoneControlState')]?.();
         // The guest's timers can pause with the app. Hide the old link immediately,
         // then let the guest close the HTTPS service and finish the existing job.
         const identificationExpired = reveal === 'identify' && identifyUntil > 0 && Date.now() >= identifyUntil;
-        reply = {ok:true,data:{stage, phase:installing ? phase : undefined, code:Date.now() < expires, signerPage:!!signerPage(), installing, revealJob,
+        reply = {ok:true,data:{stage, phoneControl, phase:installing ? phase : undefined, code:Date.now() < expires, signerPage:!!signerPage(), installing, revealJob,
                                identificationExpired, reveal:identificationExpired ? undefined : reveal,
                                link:!identificationExpired && (reader || job) ? link : undefined, trustPending:fs.existsSync(trustFile),
                                // The iOS kernel, for setup.py to tell the system version (Pallas 0.5.5 writes none).

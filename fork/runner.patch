@@ -4233,7 +4233,7 @@ index ea02e9d..a41ae5c 100644
          assert_eq!(wrap("", 10), [""]);
          assert_eq!(
 diff --git a/minis/src/web.html b/minis/src/web.html
-index 744c328..ac4ce29 100644
+index 744c328..475e515 100644
 --- a/minis/src/web.html
 +++ b/minis/src/web.html
 @@ -5,16 +5,16 @@
@@ -4258,7 +4258,15 @@ index 744c328..ac4ce29 100644
  -->
  <style>
  :root{
-@@ -161,10 +161,10 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -92,6 +92,7 @@ body:not(.details) .step[data-state=done] .item.ok{display:none}
+ .ask{margin:14px 0 4px; padding:18px; border:1px solid var(--hairline); border-radius:var(--r-card); background:var(--card); transition:opacity var(--fast) var(--ease)}
+ .ask[aria-busy=true]{opacity:.55; pointer-events:none}
+ .ask-title{font-size:17px; font-weight:600; line-height:1.3}
++.ask-note{margin-top:6px; font-size:15px; color:var(--text)}
+ .field{display:block; margin-top:14px}
+ .field-label{display:block; margin-bottom:6px; font-size:13px; color:var(--muted)}
+ .input{width:100%; height:48px; padding:0 14px; border:1px solid var(--hairline-strong); border-radius:var(--r-control); background:var(--raised); font-size:17px; outline:none; -webkit-appearance:none; appearance:none}
+@@ -161,10 +162,10 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
  <body>
  <main>
    <header class="top">
@@ -4271,7 +4279,7 @@ index 744c328..ac4ce29 100644
    <p class="keep" id="keep" hidden></p>
    <p class="banner" id="banner" role="status" hidden></p>
    <ol class="steps" id="steps" aria-live="polite"></ol>
-@@ -188,13 +188,208 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -188,13 +189,209 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      return node;
    };
  
@@ -4314,7 +4322,7 @@ index 744c328..ac4ce29 100644
 +    ["Check", "检查", "檢查", "確認", "확인", "Comprobar", "Vérifier", "Prüfen", "Verificar", "Verifica", "Проверка"],
 +    ["Pairing", "配对", "配對", "ペアリング", "페어링", "Emparejar", "Association", "Koppeln", "Pareamento", "Abbinamento", "Связывание"],
 +    ["Connect", "连接", "連接", "接続", "연결", "Conectar", "Connexion", "Verbinden", "Conectar", "Connessione", "Подключение"],
-+    ["Apple ID", "Apple 账号", "Apple 帳號", "Apple アカウント", "Apple 계정", "Cuenta de Apple", "Compte Apple", "Apple-Account", "Conta Apple", "Account Apple", "Учётная запись Apple"],
++    ["Apple ID", "Apple 账号", "Apple 帳號", "Apple アカウント", "Apple 계정", "Cuenta de Apple", "Compte Apple", "Apple-Account", "Conta Apple", "Account Apple", "Учётная запись Apple", "Apple Account"],
 +    ["Sign", "签名", "簽名", "署名", "서명", "Firmar", "Signature", "Signieren", "Assinar", "Firma", "Подпись"],
 +    ["Install", "安装", "安裝", "インストール", "설치", "Instalar", "Installation", "Installieren", "Instalar", "Installa", "Установка"],
 +    ["Handover", "交接", "交接", "引き継ぎ", "연결 마무리", "Traspaso", "Transfert", "Übergabe", "Entrega", "Passaggio", "Передача"],
@@ -4324,7 +4332,7 @@ index 744c328..ac4ce29 100644
 +    ["Checking LocalDevVPN and this iPhone", "检查本机连接和这台设备", "檢查本機連線和這台裝置", "本機の接続とこのデバイスを確認しています", "로컬 연결과 이 기기를 확인하는 중", "Comprobando la conexión local y este dispositivo", "Vérification de la connexion locale et de cet appareil", "Lokale Verbindung und dieses Gerät werden geprüft", "Verificando a conexão local e este dispositivo", "Verifica della connessione locale e di questo dispositivo", "Проверка локального подключения и устройства"],
 +    ["Pairing this iPhone with PallasBoot", "让这台设备和 PallasBoot 配对", "讓這台裝置和 PallasBoot 配對", "このデバイスを PallasBoot とペアリングしています", "이 기기를 PallasBoot와 페어링하는 중", "Emparejando este dispositivo con PallasBoot", "Association de cet appareil à PallasBoot", "Dieses Gerät wird mit PallasBoot gekoppelt", "Pareando este dispositivo com o PallasBoot", "Abbinamento di questo dispositivo con PallasBoot", "Связывание этого устройства с PallasBoot"],
 +    ["Connecting to this iPhone through LocalDevVPN", "通过本机连接连上这台设备", "透過本機連線連上這台裝置", "本機の接続でこのデバイスに接続しています", "로컬 연결로 이 기기에 연결하는 중", "Conectando con este dispositivo por la conexión local", "Connexion à cet appareil via la connexion locale", "Verbindung mit diesem Gerät über die lokale Verbindung", "Conectando a este dispositivo pela conexão local", "Connessione a questo dispositivo tramite la connessione locale", "Подключение к устройству через локальное подключение"],
-+    ["Sign in with your free Apple Account", "登录你的免费 Apple 账号", "登入你的免費 Apple 帳號", "無料の Apple アカウントでサインイン", "무료 Apple 계정으로 로그인", "Inicia sesión con tu Cuenta de Apple gratuita", "Connectez-vous avec votre Compte Apple gratuit", "Mit deinem kostenlosen Apple-Account anmelden", "Entre com sua Conta Apple gratuita", "Accedi con il tuo Account Apple gratuito", "Войдите с бесплатной учётной записью Apple"],
++    ["Sign in with your free Apple Account", "登录安装用的 Apple 账号，免费的就行", "登入安裝用的 Apple 帳號，免費的就行", "インストール用の Apple アカウントにサインイン（無料のもので構いません）", "설치용 Apple 계정에 로그인 (무료 계정이면 됩니다)", "Inicia sesión en la Cuenta de Apple para instalar; basta con una gratuita", "Connectez-vous au Compte Apple pour l’installation, un compte gratuit suffit", "Beim Apple-Account für die Installation anmelden, ein kostenloser reicht", "Entre na Conta Apple usada para instalar; uma gratuita basta", "Accedi all’Account Apple per l’installazione, ne basta uno gratuito", "Войдите в учётную запись Apple для установки, подойдёт бесплатная", "Sign in to the Apple Account for installing. A free one is enough"],
 +    ["Sign the Pallas runner", "为操控组件签名", "為操控元件簽名", "操作コンポーネントに署名", "제어 구성 요소 서명", "Firmar el componente de control", "Signature du composant de contrôle", "Steuerungskomponente signieren", "Assinar o componente de controle", "Firma del componente di controllo", "Подпись компонента управления"],
 +    ["Install the runner on this device", "把操控组件装到这台设备", "將操控元件安裝到這台裝置", "操作コンポーネントをこのデバイスにインストール", "이 기기에 제어 구성 요소 설치", "Instalar el componente de control en este dispositivo", "Installation du composant de contrôle sur cet appareil", "Steuerungskomponente auf diesem Gerät installieren", "Instalar o componente de controle neste dispositivo", "Installazione del componente di controllo su questo dispositivo", "Установка компонента управления на это устройство"],
 +    ["Connect Pallas to the runner", "把 Pallas 和操控组件连起来", "將 Pallas 與操控元件連接", "Pallas と操作コンポーネントを接続", "Pallas와 제어 구성 요소 연결", "Conectar Pallas con el componente de control", "Connexion de Pallas au composant de contrôle", "Pallas mit der Steuerungskomponente verbinden", "Conectar o Pallas ao componente de controle", "Collegamento di Pallas al componente di controllo", "Подключение Pallas к компоненту управления"],
@@ -4354,9 +4362,10 @@ index 744c328..ac4ce29 100644
 +    ["installing", "正在安装", "正在安裝", "インストールしています", "설치하는 중", "instalando", "installation", "wird installiert", "instalando", "installazione", "установка"],
 +    ["uploading {0} files ({1} MB)", "正在上传 {0} 个文件（{1} MB）", "正在上傳 {0} 個檔案（{1} MB）", "{0} 個のファイルをアップロードしています（{1} MB）", "파일 {0}개 업로드하는 중({1}MB)", "subiendo {0} archivos ({1} MB)", "envoi de {0} fichiers ({1} Mo)", "{0} Dateien werden hochgeladen ({1} MB)", "enviando {0} arquivos ({1} MB)", "caricamento di {0} file ({1} MB)", "загрузка файлов: {0} ({1} МБ)"],
 +    // signing in (account.rs)
-+    ["sign in to your Apple Account", "登录你的 Apple 账号", "登入你的 Apple 帳號", "Apple アカウントにサインイン", "Apple 계정에 로그인", "Inicia sesión en tu Cuenta de Apple", "Connectez-vous à votre Compte Apple", "Bei deinem Apple-Account anmelden", "Entre na sua Conta Apple", "Accedi al tuo Account Apple", "Войдите в учётную запись Apple"],
++    ["sign in to your Apple Account", "登录安装用的 Apple 账号", "登入安裝用的 Apple 帳號", "インストール用の Apple アカウントにサインイン", "설치용 Apple 계정에 로그인", "Inicia sesión en la Cuenta de Apple para instalar", "Connectez-vous au Compte Apple pour l’installation", "Beim Apple-Account für die Installation anmelden", "Entre na Conta Apple usada para instalar", "Accedi all’Account Apple per l’installazione", "Войдите в учётную запись Apple для установки", "Sign in to the Apple Account for installing"],
++    ["It is only used to install Phone Control and does not sign you in to your Pallas Account.", "只用来安装手机操控，不会登录 Pallas 账号。", "只用來安裝手機操控，不會登入 Pallas 帳號。", "スマホ操作のインストールだけに使います。Pallas アカウントにはサインインしません。", "휴대폰 제어를 설치하는 데만 쓰이며 Pallas 계정에는 로그인되지 않습니다.", "Solo sirve para instalar el Control del teléfono y no inicia sesión en tu cuenta de Pallas.", "Il sert uniquement à installer le Contrôle du téléphone et ne vous connecte pas à votre compte Pallas.", "Er wird nur zum Installieren der Telefonsteuerung verwendet und meldet dich nicht bei deinem Pallas-Account an.", "Ela serve só para instalar o Controle do celular e não entra na sua Conta Pallas.", "Serve solo a installare il Controllo del telefono e non accede al tuo account Pallas.", "Она нужна только для установки управления телефоном и не выполняет вход в аккаунт Pallas."],
 +    ["Email", "邮箱", "電子郵件", "メール", "이메일", "Correo", "E-mail", "E-Mail", "E-mail", "Email", "Почта"],
-+    ["your Apple Account", "你的 Apple 账号", "你的 Apple 帳號", "Apple アカウント", "Apple 계정", "tu Cuenta de Apple", "votre Compte Apple", "dein Apple-Account", "sua Conta Apple", "il tuo Account Apple", "ваша учётная запись Apple"],
++    ["your Apple Account", "Apple 账号", "Apple 帳號", "Apple アカウント", "Apple 계정", "Cuenta de Apple", "Compte Apple", "Apple-Account", "Conta Apple", "Account Apple", "Учётная запись Apple", "Apple Account"],
 +    ["Password", "密码", "密碼", "パスワード", "암호", "Contraseña", "Mot de passe", "Passwort", "Senha", "Password", "Пароль"],
 +    ["it goes only to Apple", "只会发给 Apple", "只會傳給 Apple", "Apple にだけ送られます", "Apple에만 전송됩니다", "solo se envía a Apple", "envoyé uniquement à Apple", "geht nur an Apple", "vai só para a Apple", "va solo ad Apple", "передаётся только Apple"],
 +    ["enter the code Apple sent", "输入 Apple 发来的验证码", "輸入 Apple 傳來的驗證碼", "Apple から届いたコードを入力", "Apple이 보낸 코드 입력", "introduce el código que envió Apple", "saisissez le code envoyé par Apple", "gib den Code ein, den Apple gesendet hat", "digite o código que a Apple enviou", "inserisci il codice inviato da Apple", "введите код, присланный Apple"],
@@ -4409,7 +4418,7 @@ index 744c328..ac4ce29 100644
 +    ["Apple rejected the Apple Account or password. Check them and run PallasBoot again. If you're sure they're right, Apple may be limiting sign-ins: wait a while first.", "Apple 拒绝了这个 Apple 账号或密码。请检查后再试一次。如果确定没错，可能是 Apple 暂时限制了登录，先等一会儿。", "Apple 拒絕了這個 Apple 帳號或密碼。請檢查後再試一次。如果確定沒錯，可能是 Apple 暫時限制了登入，先等一會兒。", "Apple にアカウントまたはパスワードを拒否されました。確認してもう一度お試しください。正しいはずなら、Apple がサインインを制限している可能性があるので、しばらく待ってください。", "Apple이 Apple 계정 또는 암호를 거부했습니다. 확인한 후 다시 시도하세요. 맞는데도 그렇다면 Apple이 로그인을 제한하는 중일 수 있으니 잠시 기다리세요.", "Apple rechazó la Cuenta de Apple o la contraseña. Revísalas y vuelve a intentarlo. Si estás seguro de que son correctas, puede que Apple esté limitando los inicios de sesión: espera un rato.", "Apple a refusé le Compte Apple ou le mot de passe. Vérifiez-les et réessayez. Si vous êtes sûr qu’ils sont corrects, Apple limite peut-être les connexions : patientez un moment.", "Apple hat Apple-Account oder Passwort abgelehnt. Prüfe beides und versuche es erneut. Wenn du sicher bist, dass sie stimmen, begrenzt Apple vielleicht die Anmeldungen: Warte eine Weile.", "A Apple recusou a Conta Apple ou a senha. Verifique e tente de novo. Se tiver certeza de que estão corretas, a Apple pode estar limitando os logins: espere um pouco.", "Apple ha rifiutato l’Account Apple o la password. Controllali e riprova. Se sei sicuro che siano giusti, Apple potrebbe limitare gli accessi: aspetta un po’.", "Apple отклонила учётную запись или пароль. Проверьте их и попробуйте снова. Если всё верно, возможно, Apple временно ограничивает вход: подождите немного."],
 +    ["Apple is limiting sign-in attempts for now. Wait a while, then run PallasBoot again.", "Apple 暂时限制了登录次数。等一会儿再试。", "Apple 暫時限制了登入次數。等一會兒再試。", "Apple が一時的にサインインを制限しています。しばらく待ってからもう一度お試しください。", "Apple이 일시적으로 로그인 시도를 제한하고 있습니다. 잠시 후 다시 시도하세요.", "Apple está limitando los inicios de sesión por ahora. Espera un rato y vuelve a intentarlo.", "Apple limite les tentatives de connexion pour le moment. Patientez, puis réessayez.", "Apple begrenzt Anmeldeversuche gerade. Warte eine Weile und versuche es dann erneut.", "A Apple está limitando os logins por enquanto. Espere um pouco e tente de novo.", "Apple sta limitando gli accessi per ora. Aspetta un po’ e riprova.", "Apple временно ограничивает попытки входа. Подождите и попробуйте снова."],
 +    ["Sign-in cancelled.", "已取消登录。", "已取消登入。", "サインインをキャンセルしました。", "로그인을 취소했습니다.", "Inicio de sesión cancelado.", "Connexion annulée.", "Anmeldung abgebrochen.", "Login cancelado.", "Accesso annullato.", "Вход отменён."],
-+    ["No Apple Account given.", "没有填 Apple 账号。", "沒有填 Apple 帳號。", "Apple アカウントが入力されていません。", "Apple 계정을 입력하지 않았습니다.", "No se indicó ninguna Cuenta de Apple.", "Aucun Compte Apple saisi.", "Kein Apple-Account angegeben.", "Nenhuma Conta Apple informada.", "Nessun Account Apple inserito.", "Учётная запись Apple не указана."],
++    ["No Apple Account given.", "没有填安装用的 Apple 账号。", "沒有填安裝用的 Apple 帳號。", "インストール用の Apple アカウントが入力されていません。", "설치용 Apple 계정을 입력하지 않았습니다.", "No se indicó la Cuenta de Apple para instalar.", "Aucun Compte Apple saisi pour l’installation.", "Kein Apple-Account für die Installation angegeben.", "Nenhuma Conta Apple informada para instalar.", "Nessun Account Apple inserito per l’installazione.", "Учётная запись Apple для установки не указана.", "No Apple Account given for installing."],
 +    ["No password given.", "没有填密码。", "沒有填密碼。", "パスワードが入力されていません。", "암호를 입력하지 않았습니다.", "No se indicó ninguna contraseña.", "Aucun mot de passe saisi.", "Kein Passwort angegeben.", "Nenhuma senha informada.", "Nessuna password inserita.", "Пароль не указан."],
 +    ["Signed in, but Apple didn't list a developer team.", "已登录，但 Apple 没有列出开发团队。", "已登入，但 Apple 沒有列出開發團隊。", "サインインしましたが、Apple がデベロッパチームを返しませんでした。", "로그인했지만 Apple이 개발자 팀을 보여 주지 않았습니다.", "Sesión iniciada, pero Apple no mostró ningún equipo de desarrollo.", "Connecté, mais Apple n’a indiqué aucune équipe de développement.", "Angemeldet, aber Apple hat kein Entwicklerteam aufgeführt.", "Login feito, mas a Apple não listou uma equipe de desenvolvedores.", "Accesso eseguito, ma Apple non ha indicato un team di sviluppo.", "Вход выполнен, но Apple не указала команду разработчиков."],
 +    ["Couldn't sign in through any of {0} anisette servers. Try again later.", "通过 {0} 个 anisette 服务器都没能登录。请稍后再试。", "透過 {0} 個 anisette 伺服器都沒能登入。請稍後再試。", "{0} 台の anisette サーバのどれでもサインインできませんでした。あとでもう一度お試しください。", "anisette 서버 {0}개 모두에서 로그인하지 못했습니다. 나중에 다시 시도하세요.", "No se pudo iniciar sesión con ninguno de los {0} servidores anisette. Inténtalo más tarde.", "Connexion impossible via les {0} serveurs anisette. Réessayez plus tard.", "Anmeldung über keinen der {0} anisette-Server möglich. Versuche es später erneut.", "Não foi possível entrar por nenhum dos {0} servidores anisette. Tente mais tarde.", "Impossibile accedere tramite i {0} server anisette. Riprova più tardi.", "Не удалось войти ни через один из {0} серверов anisette. Попробуйте позже."],
@@ -4440,7 +4449,7 @@ index 744c328..ac4ce29 100644
 +    const column = LANGS.indexOf(LANG) + 1;
 +    const escape = (s) => s.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 +    for (const row of L10N) {
-+      // An English source needs no English column; a Chinese one has it last.
++      // The English column, last, is only there where English shows something other than the source.
 +      const shown = row[column] || row[0];
 +      if (!/\{\d\}/.test(row[0])) { EXACT.set(row[0], shown); continue; }
 +      const order = [...row[0].matchAll(/\{(\d)\}/g)].map((m) => Number(m[1]));
@@ -4481,7 +4490,7 @@ index 744c328..ac4ce29 100644
    let lastHeard = Date.now();
    let heard = false, ended = false;
    let asking = null;     // the question on screen
-@@ -207,10 +402,10 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -207,10 +404,10 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      const s = Math.max(0, Math.floor(ms / 1000));
      return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
    };
@@ -4495,7 +4504,7 @@ index 744c328..ac4ce29 100644
    const mb = (bytes) => (bytes / 1048576).toFixed(1);
  
    function heardAt(at) {
-@@ -220,7 +415,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -220,7 +417,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
    }
  
    // One line over the steps, and why it's there: "quiet" (no word from
@@ -4504,7 +4513,7 @@ index 744c328..ac4ce29 100644
    // when what put it there does.
    let bannerWhy = "";
    function banner(text, tone, why) {
-@@ -241,7 +436,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -241,7 +438,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
        const mark = make("span", "mark");
        mark.setAttribute("aria-hidden", "true");
        const time = make("span", "time");
@@ -4513,7 +4522,7 @@ index 744c328..ac4ce29 100644
        const line = make("p", "line");
        const progress = make("div", "progress");
        progress.hidden = true;
-@@ -266,7 +461,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -266,7 +463,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      if (!s) return;
      s.li.dataset.state = state;
      s.mark.textContent = state === "done" ? "✓" : "✕";
@@ -4522,7 +4531,7 @@ index 744c328..ac4ce29 100644
      s.time.textContent = "";
      s.progress.hidden = true;
      active = -1;
-@@ -282,7 +477,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -282,7 +479,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      status = title;
      s.li.dataset.state = "active";
      s.mark.textContent = "";
@@ -4531,7 +4540,7 @@ index 744c328..ac4ce29 100644
      s.startedAt = at;
      s.time.textContent = "0:00";
      place();
-@@ -291,7 +486,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -291,7 +488,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
    function setStatus(text) {
      status = text;
      const s = steps[active];
@@ -4540,7 +4549,7 @@ index 744c328..ac4ce29 100644
      else item("note", text);
    }
  
-@@ -299,7 +494,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -299,7 +496,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      const li = make("li", "item " + kind);
      const mark = make("span", "item-mark", kind === "ok" ? "✓" : kind === "warn" ? "▲" : "·");
      mark.setAttribute("aria-hidden", "true");
@@ -4549,7 +4558,7 @@ index 744c328..ac4ce29 100644
      (steps[active] ? steps[active].items : afterEl).append(li);
    }
  
-@@ -312,11 +507,11 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -312,11 +509,11 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      s.fill.style.width = percent + "%";
      s.track.setAttribute("aria-valuenow", String(percent));
      let text = e.bytes
@@ -4564,7 +4573,7 @@ index 744c328..ac4ce29 100644
      }
      s.ptext.textContent = text;
    }
-@@ -337,7 +532,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -337,7 +534,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      const code = String(e.code || "");
      pinEl = make("section", "pin");
      pinEl.setAttribute("role", "status");
@@ -4573,7 +4582,7 @@ index 744c328..ac4ce29 100644
      const digits = make("div", "pin-digits");
      digits.setAttribute("aria-label", code.split("").join(" "));
      for (const d of code) {
-@@ -346,7 +541,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -346,7 +543,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
        digits.append(box);
      }
      pinEl.append(digits);
@@ -4582,7 +4591,7 @@ index 744c328..ac4ce29 100644
      const s = steps[active];
      if (s) s.items.after(pinEl);
      else afterEl.after(pinEl);
-@@ -367,17 +562,17 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -367,17 +564,17 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      head.append(make("h2", "outcome-title", title));
      if (took) head.append(make("span", "outcome-took", took));
      outcomeEl.append(head);
@@ -4603,7 +4612,7 @@ index 744c328..ac4ce29 100644
        outcomeEl.append(more);
      }
      outcomeEl.hidden = false;
-@@ -387,7 +582,42 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -387,7 +584,42 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
  
    function finish(e) {
      if (active >= 0) settle("done", status);
@@ -4647,7 +4656,7 @@ index 744c328..ac4ce29 100644
    }
  
    function failure(e) {
-@@ -395,8 +625,8 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -395,8 +627,8 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      // it asks after (the log) comes as a new one.
      if (asking) answered(asking.id);
      pinEnd();
@@ -4658,7 +4667,7 @@ index 744c328..ac4ce29 100644
    }
  
    function end() {
-@@ -405,7 +635,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -405,7 +637,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      pinEnd();
      stopEl.hidden = true;
      if (source) source.close();
@@ -4667,12 +4676,16 @@ index 744c328..ac4ce29 100644
    }
  
    // ---------------------------------------------------------- questions
-@@ -430,13 +660,13 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -430,13 +662,17 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      askEl.removeAttribute("aria-busy");
      askEl.dataset.kind = e.kind;
      askEl.onsubmit = (ev) => ev.preventDefault();
 -    askEl.append(make("h2", "ask-title", cap(e.question)));
 +    askEl.append(make("h2", "ask-title", cap(tr(e.question))));
++    // Pallas has an account of its own, also signed in to with Apple: say that this is another one.
++    if (e.question === "sign in to your Apple Account") {
++      askEl.append(make("p", "ask-note", tr("It is only used to install Phone Control and does not sign you in to your Pallas Account.")));
++    }
      const actions = make("div", "actions");
      let focus = null;
  
@@ -4683,7 +4696,7 @@ index 744c328..ac4ce29 100644
        const input = make("input", "input");
        if (e.kind === "secret") {
          input.type = "password";
-@@ -452,7 +682,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -452,7 +688,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
        input.setAttribute("autocorrect", "off");
        input.spellcheck = false;
        input.enterKeyHint = "send";
@@ -4692,7 +4705,7 @@ index 744c328..ac4ce29 100644
        field.append(input);
        askEl.append(field);
        focus = input;
-@@ -461,8 +691,8 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -461,8 +697,8 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
          if (!input.value.trim() && e.kind !== "line") return input.focus();
          send({ value: input.value });
        };
@@ -4703,7 +4716,7 @@ index 744c328..ac4ce29 100644
      } else if (e.kind === "code") {
        const code = make("label", "code");
        const boxes = make("span", "boxes");
-@@ -471,7 +701,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -471,7 +707,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
        const input = make("input", "code-input");
        input.inputMode = "numeric";
        input.autocomplete = "one-time-code";
@@ -4712,7 +4725,7 @@ index 744c328..ac4ce29 100644
        const draw = () => {
          const typed = input.value;
          [...boxes.children].forEach((box, i) => {
-@@ -489,38 +719,38 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -489,38 +725,38 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
        code.append(boxes, input);
        askEl.append(code);
        const hints = make("ul", "hints");
@@ -4762,7 +4775,7 @@ index 744c328..ac4ce29 100644
      }
  
      askEl.append(actions);
-@@ -560,7 +790,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -560,7 +796,7 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      } catch (err) {
        if (asking && asking.id === id) {
          busy(false);
@@ -4771,7 +4784,7 @@ index 744c328..ac4ce29 100644
        }
      }
    }
-@@ -572,8 +802,8 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -572,8 +808,8 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      switch (e.t) {
        case "header":
          $("version").textContent = e.version;
@@ -4782,7 +4795,7 @@ index 744c328..ac4ce29 100644
          $("keep").hidden = !e.note;
          stopEl.hidden = ended;
          break;
-@@ -608,16 +838,16 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -608,16 +844,16 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      };
    }
  
@@ -4804,7 +4817,7 @@ index 744c328..ac4ce29 100644
      } else if (bannerWhy === "quiet") {
        banner("");
      }
-@@ -628,18 +858,18 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -628,18 +864,18 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
    stopEl.addEventListener("click", async () => {
      if (Date.now() - armed > 3000) {
        armed = Date.now();
@@ -4826,7 +4839,7 @@ index 744c328..ac4ce29 100644
      try {
        await fetch("stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
      } catch (err) {}
-@@ -649,6 +879,11 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
+@@ -649,6 +885,11 @@ footer{display:flex; align-items:center; justify-content:space-between; gap:12px
      document.body.classList.toggle("details", ev.target.checked);
    });
  

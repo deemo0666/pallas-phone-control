@@ -70,10 +70,10 @@ def bridge(timeout=20, **args):
     return reply.get('data') or {}
 
 
-def running():
+def running(state=None):
     # The plugin runs the job outside this command's sandbox, whose /tmp is private.
     try:
-        if bridge(action='state').get('installing'):
+        if (state if state is not None else bridge(action='state')).get('installing'):
             return True
     except (OSError, RuntimeError, ValueError):
         pass
@@ -99,7 +99,8 @@ def log_lines():
 
 def note():
     try:
-        return json.loads(NOTE.read_text())
+        data = json.loads(NOTE.read_text())
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -200,7 +201,7 @@ def status(detect=True):
     state = bridge(action='state')
     renewal = bridge(action='renewal', op='status')
     files = {'pairing': PAIRED.is_file() or bool(renewal.get('expires')), 'receipt': renewal.get('expires')}
-    job = running()
+    job = running(state)
     lines = log_lines()
     expires = renewal.get('expires') or files['receipt']
     say('plugin', BASE.name)
@@ -213,9 +214,20 @@ def status(detect=True):
             (f"（上次续期出错：{renewal['lastError']}）" if renewal.get('lastError') else ''))
     else:
         say('auto_renewal', 'none')
-    # Pallas 0.5.5+ writes whether the runner is on this iPhone; the receipt stays when it is deleted.
-    missing = note().get('runner') == 'missing'
-    if missing and state.get('trustPending'):
+    # Only the host pipe knows whether the switch and this app's link are present.
+    # Older hosts report installation alone. Never infer permission from a workspace file.
+    control = state.get('phoneControl')
+    if control == 'unknown':
+        say('phone_control', 'unknown')
+        runner = None
+    elif control in ('on', 'disabled', 'unlinked', 'off', 'missing'):
+        say('phone_control', control)
+        runner = 'installed' if control in ('on', 'disabled', 'unlinked') else 'missing'
+    else:
+        control = None
+        runner = note().get('runner')
+    missing = runner == 'missing'
+    if control is None and missing and state.get('trustPending'):
         # Pallas writes the note when it comes to the front; an install that ended since then put the runner back.
         try:
             missing = NOTE.stat().st_mtime > TRUST_PENDING.stat().st_mtime
@@ -223,6 +235,8 @@ def status(detect=True):
             pass
     if missing:
         say('runner', 'missing')
+    elif runner == 'installed':
+        say('runner', 'installed')
     if job:
         # An installed runner means signing is over, though the job keeps its sign-in page up until it ends
         # (wode16, 2026-11-29: `sign_in` while the card said trust).
@@ -233,6 +247,22 @@ def status(detect=True):
             say('link', state['link'])
         say('next', step)
         return step
+    if control == 'unknown':
+        say('next', 'check_control')
+        return 'check_control'
+    if state.get('trustPending') and not missing:
+        # An installed component may still require the person to trust its developer.
+        say('next', 'trust_developer')
+        return 'trust_developer'
+    if control == 'disabled':
+        say('next', 'enable_control')
+        return 'enable_control'
+    # A Mac install has no on-device pairing record or renewal plan. Only setup of a
+    # new on-device pairing requires iOS 27. Leave a real renewal due to the signer.
+    can_check = control == 'on' or (control is None and runner == 'installed')
+    if can_check and (not expires or expires - time.time() > WINDOW or too_old(state)):
+        say('next', 'verify')
+        return 'verify'
     if state['stage'] == REVEALED:
         say('next', 'turn_on_developer_mode')
         return 'turn_on_developer_mode'
@@ -249,11 +279,7 @@ def status(detect=True):
         if classify(reason) == 'verify_failed':
             for line in pairing_checks():
                 say('pairing_check', line)
-    if state.get('trustPending') and not missing:
-        # Just installed: iOS will not start it until the person trusts its developer.
-        say('next', 'trust_developer')
-        return 'trust_developer'
-    if not missing and (state['stage'] == DONE or (expires and expires - time.time() > WINDOW)):
+    if not missing and control != 'unlinked' and (state['stage'] == DONE or (expires and expires - time.time() > WINDOW)):
         say('next', 'verify')
         return 'verify'
     if reason and classify(reason) != 'failed':
