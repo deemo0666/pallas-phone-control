@@ -206,9 +206,10 @@ function loadSkill() {
   return fs.readFileSync(path.join(__dirname, 'SKILL.md'), 'utf8').replaceAll('{{DIR}}', renewal.DIR);
 }
 
-// The reveal job (reveal.py) sends the person to pages it serves through a cloudflared quick tunnel.
+// The reveal job (reveal.py) sends the person to pages Pallas's cloud keeps for this setup, or to its own through a
+// cloudflared quick tunnel.
 const REVEAL_STEPS = ['identify', 'install', 'enable'];
-const REVEAL_LINK = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/[A-Za-z0-9_-]{16,64}\/(install)?$/;
+const REVEAL_LINK = /^https:\/\/(?:api\.pallas-agent\.com\/setup|[a-z0-9-]+\.trycloudflare\.com)\/[A-Za-z0-9_-]{16,64}\/(install)?$/;
 
 // Replace a workspace entry atomically, including when the previous entry is a symlink.
 function writeResult(file, value) {
@@ -225,6 +226,8 @@ const hostHook = (name, old) => globalThis[Symbol.for('dsh.ios.' + name)] ?? glo
 // Workspace files from before the PallasBoot rename (plugin 0.6.x).
 const OLD_FILES = {'.siboot-trust-pending':'.pallasboot-trust-pending', '.siboot-install.log':'.pallasboot-install.log', '.siboot-listener.log':'.pallasboot-listener.log'};
 const INSTALL_LOG = '.pallasboot-install.log';
+/** The stage while the device shows up in Settings and the person has not tapped it yet. */
+const PAIRING_WAIT = '等待系统配对';
 const IDENTIFICATION_EXPIRED = '签装中断：识别本机链接已失效';
 const IDENTIFY_MS = 15 * 60 * 1000; // reveal.py WAIT, also measured on the phone across suspension
 
@@ -250,6 +253,8 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
   const signerPage = () => webRelay && signerPath ? 'http://127.0.0.1:' + webRelay.port + signerPath : undefined;
   let owned, advertising = false, closed = false, stage = 'waiting', pin = '', expires = 0;
   let installing = false, reveal, link, phase, revealJob = false, identifyUntil = 0;
+  // A reveal asked for while an install waits for the pairing: that one makes way (probe.py asks), this one follows.
+  let revealNext;
   // iOS can end Pallas in Settings during a security delay. The HTTPS callback belongs
   // to the old process. Remember only the unfinished step, never its URL or device ID.
   const identifying = path.join(workspace, '.pallasboot-identifying');
@@ -276,6 +281,36 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
   const trustFile = path.join(workspace, '.pallasboot-trust-pending');
   const trust = pending => { try { pending ? writeResult(trustFile, '') : fs.rmSync(trustFile, {force:true}); } catch {} };
   let resetting = false;
+  /** Starts the install, or the job that brings Developer Mode back to Settings. */
+  function begin(args) {
+    installing = true;
+    stage = 'waiting'; pin = ''; expires = 0; reveal = undefined; link = undefined; installedEnd = false;
+    const kind = args.mode === 'reveal' ? 'reveal' : 'install';
+    revealJob = kind === 'reveal';
+    phase = revealJob ? 'prepare' : undefined;
+    clearResult();
+    Promise.resolve().then(() => authorize(kind)).then(() => {
+      if (closed) throw Error('签装已取消');
+      return run(kind, args.port, args.newLogin === true);
+    }).then(({exitCode: code, output}) => {
+      if (installedEnd) { installedEnd = false; stage = INSTALLED; }
+      // A job that dies before saying how it ended leaves its last step: say why instead.
+      if (code !== 0 && !ENDED.test(stage)) stage = stopReason(output, code);
+      if (stage === '请打开开发者模式') { revealJob = false; markIdentifying(false); }
+      if (code === 0 && stage === INSTALLED) trust(true);
+      // Storage may be full. Keep the job's result even if we cannot save it.
+      try { writeResult(path.join(workspace, INSTALL_LOG), stage); } catch {}
+    })
+      .catch(e => { stage = '签装中断：' + String(e.message).slice(0, 160); })
+      .finally(() => {
+        installing = false; reveal = undefined; link = undefined; pin = ''; expires = 0; phase = undefined;
+        webRelay?.close(); webRelay = undefined; signerPath = undefined;
+        if (owned) { call({action:'stop', id:owned}).catch(() => {}); owned = undefined; }
+        // In the same breath: nobody sees the pairing that made way as one that failed.
+        const next = revealNext; revealNext = undefined;
+        if (next && !closed) begin(next);
+      });
+  }
   const escapeHTML = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -385,42 +420,22 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
         const identificationExpired = reveal === 'identify' && identifyUntil > 0 && Date.now() >= identifyUntil;
         reply = {ok:true,data:{stage, phoneControl, phase:installing ? phase : undefined, code:Date.now() < expires, signerPage:!!signerPage(), installing, revealJob,
                                identificationExpired, reveal:identificationExpired ? undefined : reveal,
-                               link:!identificationExpired && (reader || job) ? link : undefined, trustPending:fs.existsSync(trustFile),
+                               link:!identificationExpired && (reader || job) ? link : undefined, trustPending:fs.existsSync(trustFile), makesWay:true,
                                // The iOS kernel, for setup.py to tell the system version (Pallas 0.5.5 writes none).
                                kernel:process.env.DSH_IOS_SHELL_MODULE ? os.release() : null,
                                view:origin() + (reader || job ? '/' + viewKey : '/status')}};
       } else if (args.action === 'install' && (args.mode === 'reveal' ||
                  Number.isInteger(args.port) && args.port > 0 && args.port < 65536)) {
         if (resetting) throw Error('正在清除签装数据');
-        if (!installing) {
-          installing = true;
-          stage = 'waiting'; pin = ''; expires = 0; reveal = undefined; link = undefined; installedEnd = false;
-          const kind = args.mode === 'reveal' ? 'reveal' : 'install';
-          revealJob = kind === 'reveal';
-          phase = revealJob ? 'prepare' : undefined;
-          clearResult();
-          Promise.resolve().then(() => authorize(kind)).then(() => {
-            if (closed) throw Error('签装已取消');
-            return run(kind, args.port, args.newLogin === true);
-          }).then(({exitCode: code, output}) => {
-            if (installedEnd) { installedEnd = false; stage = INSTALLED; }
-            // A job that dies before saying how it ended leaves its last step: say why instead.
-            if (code !== 0 && !ENDED.test(stage)) stage = stopReason(output, code);
-            if (stage === '请打开开发者模式') { revealJob = false; markIdentifying(false); }
-            if (code === 0 && stage === INSTALLED) trust(true);
-            // Storage may be full. Keep the job's result even if we cannot save it.
-            try { writeResult(path.join(workspace, INSTALL_LOG), stage); } catch {}
-          })
-            .catch(e => { stage = '签装中断：' + String(e.message).slice(0, 160); })
-            .finally(() => {
-              installing = false; reveal = undefined; link = undefined; pin = ''; expires = 0; phase = undefined;
-              webRelay?.close(); webRelay = undefined; signerPath = undefined;
-              if (owned) { call({action:'stop', id:owned}).catch(() => {}); owned = undefined; }
-            });
-        }
+        if (!installing) begin(args);
+        // Settings has no Developer Mode to pair in: nothing will come of the wait for a pairing.
+        else if (args.mode === 'reveal' && !revealJob && stage === PAIRING_WAIT) revealNext = args;
         reply = {ok:true,data:{installing:true}};
+      } else if (args.action === 'make-way') {
+        reply = {ok:true,data:{makeWay:!!revealNext}};
       } else if (args.action === 'phase' && Object.hasOwn(PHASES, args.value)) {
         phase = args.value;
+        if (phase === 'paired') revealNext = undefined;
       } else if (args.action === 'reveal') {
         reveal = REVEAL_STEPS.includes(args.step) ? args.step : undefined;
         link = typeof args.link === 'string' && REVEAL_LINK.test(args.link) ? args.link : undefined;
@@ -443,6 +458,8 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
         if (installing && stage === INSTALLED) { installedEnd = true; stage = TRUSTING; }
       } else if (args.action === 'pin' && /^\d{6}$/.test(args.code)) {
         pin = args.code; expires = Date.now() + 300000; stage = '请输入配对码';
+        // They found it in Settings after all.
+        revealNext = undefined;
       } else if (args.action === 'stage' && (['等待系统配对','配对隧道已验证','验证未完成','正在连接','组件已装好，等待信任'].includes(args.value) ||
                  // A signer code the pairing step stopped with (probe.py): how the job ended.
                  /^签装失败：[a-z_]{3,40}$/.test(args.value))) {

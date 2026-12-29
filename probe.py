@@ -237,7 +237,19 @@ async def run(port, ipa=None):
             await asyncio.sleep(30)
             print('配对验证仍在运行', flush=True)
 
+    async def make_way():
+        # The person has no Developer Mode in Settings and asked for it to be shown instead: this wait is over.
+        while proc.returncode is None:
+            await asyncio.sleep(3)
+            try:
+                asked = (await asyncio.to_thread(bridge, action='make-way')).get('data') or {}
+            except (OSError, RuntimeError, ValueError, http.client.HTTPException):
+                continue
+            if asked.get('makeWay') and proc.returncode is None:
+                proc.terminate()
+
     pulse = asyncio.create_task(heartbeat())
+    way = asyncio.create_task(make_way())
     tunnel_verified = False
     stopped = ''
     log = job_log()
@@ -286,6 +298,7 @@ async def run(port, ipa=None):
     finally:
         log.close()
         pulse.cancel()
+        way.cancel()
         if proc.returncode is None:
             proc.kill()
             await proc.wait()

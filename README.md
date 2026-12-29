@@ -38,7 +38,7 @@ When setup finishes, the agent verifies it by opening Calculator and computing 3
 
 Tell the agent; it runs `setup.sh reveal`. You will be asked to open a link in Safari, install a small "identify this device" profile (it only reports the device UDID, model and OS version, and leaves no settings behind), and then tap Install on a signing page. After that, **Developer Mode** appears under **Settings → Privacy & Security**. Turn it on, restart, and return to Pallas to continue setup.
 
-If your iPhone shows **Security Delay in Progress**, wait for the system notification. The identification link expires after 15 minutes. If it has expired, return to Pallas after the notification and tap **Retry** or ask Pallas to identify the device again. Download the profile from the new card.
+If your iPhone shows **Security Delay in Progress**, wait for the system notification. Pallas waits 15 minutes for the profile and then pauses. After the notification, return to Pallas and tap **Retry**, or ask it to go on identifying the device. If the profile is already installed, setup goes on from there; if not, download it from the card.
 
 ### Certificate limit (Apple error 7460)
 
@@ -55,11 +55,11 @@ Renewal reuses the same device pairing, Apple session and certificate. If the pa
 The agent normally runs these for you. Replace the version in the path if yours differs.
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.9/setup.sh status        # current state and next step
-sh /root/workspace/pallasboot-runner-0.8.9/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
-sh /root/workspace/pallasboot-runner-0.8.9/setup.sh wait [seconds]
-sh /root/workspace/pallasboot-runner-0.8.9/setup.sh reveal        # make Developer Mode appear
-sh /root/workspace/pallasboot-runner-0.8.9/renew.sh status        # also: enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.10/setup.sh status        # current state and next step
+sh /root/workspace/pallasboot-runner-0.8.10/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
+sh /root/workspace/pallasboot-runner-0.8.10/setup.sh wait [seconds]
+sh /root/workspace/pallasboot-runner-0.8.10/setup.sh reveal        # make Developer Mode appear
+sh /root/workspace/pallasboot-runner-0.8.10/renew.sh status        # also: enable | disable | now
 ```
 
 If `start` reports `signing_home_unavailable`, restart Pallas and try again.

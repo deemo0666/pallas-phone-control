@@ -5,7 +5,9 @@ iOS shows the switch once Safari offers an app whose provisioning profile names 
 app signed for other devices, or not signed, does not do it. So: learn this device's UDID from a
 Profile Service profile the person installs, register the UDID with their free team, sign the
 runner for it, and offer the runner from a Safari install page. Profiles and install manifests
-both need a public HTTPS address, which a cloudflared quick tunnel gives this guest.
+both need a public HTTPS address: Pallas's cloud keeps the two pages for this one setup (CloudSite),
+so they stay up while iOS has this guest asleep behind Settings, and a job started after iOS ended the
+app goes on with the same link. Without that cloud a cloudflared quick tunnel gives this guest an address.
 
 The plugin runs this as a job (index.cjs), so it outlives the agent's command, and the app keeps
 itself running in the background while the job runs (PairingKeepAlive).
@@ -15,6 +17,7 @@ import hashlib
 import html
 import http.client
 import io
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -39,6 +42,9 @@ ROOT = Path(os.environ['SIBOOT_PALLAS_BIN'])
 CLOUDFLARED = ('https://github.com/cloudflare/cloudflared/releases/download/2026.11.1/cloudflared-linux-arm64',
                'b155cec3e48e489cfb8e5c602769fb8c771083018d8881d68b4d18a791567c5a')
 WAIT = 15 * 60
+# Pallas's cloud (Tools/Cloud/src/setup-page.js there). It refuses Python's own User-Agent.
+CLOUD = 'https://api.pallas-agent.com/v1/setup'
+AGENT = 'Pallas-setup'
 # The stage the app reads as "turn the switch on now" (PhoneSetupWatch.revealedStage).
 REVEALED = '请打开开发者模式'
 
@@ -453,6 +459,12 @@ class Site:
     def port(self):
         return self.server.server_address[1]
 
+    def offer(self, app):
+        self.app = app
+
+    def close(self, through):
+        self.server.shutdown()
+
     def profile(self):
         return plistlib.dumps({
             'PayloadContent': {'URL': self.base + 'udid', 'DeviceAttributes': ['UDID', 'PRODUCT', 'VERSION'],
@@ -477,6 +489,92 @@ def page(lang, title, body):
             'line-height:1.5}a.b{display:block;text-align:center;padding:14px;border-radius:12px;background:#0a84ff;'
             'color:#fff;text-decoration:none;font-weight:600}ol{padding-left:22px}li{margin:6px 0}</style>'
             f'<h2>{html.escape(title)}</h2>{body}').encode()
+
+
+class CloudSite:
+    """The same pages kept by Pallas's cloud, for this setup only. It answers Safari and Settings by itself; a thread here
+    asks what has happened. Its key and link stay in the signing home until the job is through, so that a later job goes on."""
+    KEPT = HOME / 'setup-page.json'
+
+    def __init__(self, kept):
+        self.kept = kept
+        self.base, self.udid, self.seen = kept['base'], None, -1
+        self.identified, self.manifest_fetched, self.fetched = threading.Event(), threading.Event(), threading.Event()
+        self.closed = False
+
+    @staticmethod
+    def ask(method, path='', key=None, data=None, headers=(), timeout=30):
+        request = urllib.request.Request(CLOUD + path, data=data, method=method, headers={'User-Agent': AGENT, **dict(headers)})
+        if key:
+            request.add_header('Authorization', 'Bearer ' + key)
+        with urllib.request.urlopen(request, timeout=timeout) as reply:
+            return json.loads(reply.read(65536))
+
+    @classmethod
+    def open(cls):
+        """The page of an earlier job while it lasts, else a new one; None when the cloud cannot be reached."""
+        try:
+            site = cls(json.loads(cls.KEPT.read_text()))
+            site.take(cls.ask('GET', f"/{site.kept['id']}?since=-1", site.kept['key'], timeout=12))
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            try:
+                made = cls.ask('POST', data=b'', timeout=12)
+                site = cls({name: made[name] for name in ('id', 'key', 'base')})
+                HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+                cls.KEPT.write_text(json.dumps(site.kept))
+                cls.KEPT.chmod(0o600)
+            except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as error:
+                print('cloud page', type(error).__name__, getattr(error, 'code', ''), flush=True)
+                return None
+        threading.Thread(target=site.watch, daemon=True).start()
+        return site
+
+    def take(self, state):
+        self.seen = state['seen']
+        if state['udid']:
+            self.udid = state['udid']
+            self.identified.set()
+        # Of an app offered by an earlier job these say nothing: this one offers its own first.
+        if self.offered:
+            if state['manifest']:
+                self.manifest_fetched.set()
+            if state['fetched']:
+                self.fetched.set()
+
+    offered = False
+
+    def watch(self):
+        while not self.closed:
+            try:
+                self.take(self.ask('GET', f"/{self.kept['id']}?since={self.seen}", self.kept['key']))
+            except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+                # Asleep behind Settings, or no network for a moment.
+                time.sleep(2)
+
+    def offer(self, app):
+        data, bundle, version = app
+        # Before the upload: what is asked meanwhile comes back with it, and only then.
+        self.offered = True
+        for attempt in range(4):
+            try:
+                self.ask('PUT', f"/{self.kept['id']}/app", self.kept['key'], data, {
+                    'Content-Type': 'application/octet-stream', 'x-bundle': bundle, 'x-version': version}, timeout=90)
+                return
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                print('cloud page app', type(error).__name__, getattr(error, 'code', ''), flush=True)
+                time.sleep(2)
+        raise RuntimeError('安全链接暂时打不开')
+
+    def close(self, through):
+        """[through]: the switch is there, nothing more is needed. Else the page stays for the next job."""
+        self.closed = True
+        if not through:
+            return
+        self.KEPT.unlink(missing_ok=True)
+        try:
+            self.ask('DELETE', '/' + self.kept['id'], self.kept['key'], timeout=10)
+        except (OSError, ValueError, http.client.HTTPException):
+            pass  # It is gone by itself after three hours.
 
 
 def open_tunnel(binary, site):
@@ -559,21 +657,26 @@ async def sign(site, ipa):
                                      stages={'OK Runner signed for this device'}, success='正在准备安装页')
         if result != 0:
             raise RuntimeError('SIGNER')
-        site.app = package(out)
+        site.offer(package(out))
     finally:
         shutil.rmtree(out, ignore_errors=True)
 
 
 def main(ipa):
-    site = Site()
+    site = None
     tunnel = None
     outcome = '签装中断'
     try:
         step(stage='正在准备安全链接')
-        tunnel = open_tunnel(cloudflared(), site)
+        site = CloudSite.open()
+        if site is None:
+            site = Site()
+            tunnel = open_tunnel(cloudflared(), site)
         print('安全链接已建立', flush=True)
-        step('identify', site.base, '请在 Safari 下载「Pallas 识别本机」，再到设置里安装')
-        wait_identification(site.identified)
+        # Known already when an earlier job's page was answered while nothing ran here.
+        if not site.identified.is_set():
+            step('identify', site.base, '请在 Safari 下载「Pallas 识别本机」，再到设置里安装')
+            wait_identification(site.identified)
         print('已识别本机', site.udid[:8] + '…', flush=True)
         step(stage='已识别本机，正在签名')
         try:
@@ -599,7 +702,8 @@ def main(ipa):
     finally:
         if tunnel and tunnel.poll() is None:
             tunnel.terminate()
-        site.server.shutdown()
+        if site:
+            site.close(outcome == REVEALED)
         if outcome:
             probe.bridge(action='end-web', outcome=outcome)
         probe.bridge(action='reveal', step=None, link=None)

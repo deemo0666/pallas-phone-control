@@ -38,7 +38,7 @@ Pallas 切到本机引擎，任选一种：
 
 告诉 agent，它会运行 `setup.sh reveal`。按提示在 Safari 打开链接，安装「Pallas 识别本机」描述文件（只回传 UDID、型号和系统版本，不留下任何设置），再在签装页点「安装」。之后「设置 → 隐私与安全性」里就会出现「开发者模式」。打开、重启，回到 Pallas 继续开通。
 
-如果 iPhone 显示「安全延迟进行中」，请等系统通知。识别链接只等 15 分钟。若链接已失效，收到通知后回到 Pallas 点「重试」，或说「重新识别本机，继续开通手机操控」，再从新卡片下载描述文件。
+如果 iPhone 显示「安全延迟进行中」，请等系统通知。Pallas 等 15 分钟没等到描述文件装好，就会先停下。收到通知后回到 Pallas 点「重试」，或说「继续识别本机，接着开通手机操控」。描述文件已经装过，会直接往下走；没装过，再从卡片下载。
 
 ### 证书名额已满（Apple 7460）
 
@@ -55,11 +55,11 @@ Pallas 切到本机引擎，任选一种：
 这些命令通常由 agent 执行。路径里的版本号按实际版本替换。
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.9/setup.sh status        # 当前状态和下一步
-sh /root/workspace/pallasboot-runner-0.8.9/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
-sh /root/workspace/pallasboot-runner-0.8.9/setup.sh wait [秒]
-sh /root/workspace/pallasboot-runner-0.8.9/setup.sh reveal        # 让开发者模式出现
-sh /root/workspace/pallasboot-runner-0.8.9/renew.sh status        # 另有 enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.10/setup.sh status        # 当前状态和下一步
+sh /root/workspace/pallasboot-runner-0.8.10/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
+sh /root/workspace/pallasboot-runner-0.8.10/setup.sh wait [秒]
+sh /root/workspace/pallasboot-runner-0.8.10/setup.sh reveal        # 让开发者模式出现
+sh /root/workspace/pallasboot-runner-0.8.10/renew.sh status        # 另有 enable | disable | now
 ```
 
 `start` 报 `signing_home_unavailable` 时，重新启动 Pallas 后重试。

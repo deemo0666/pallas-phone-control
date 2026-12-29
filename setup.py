@@ -38,6 +38,8 @@ TRUSTING = '组件已装好，等待信任'
 REVEALED = '请打开开发者模式'
 REVEAL_NEXT = {'identify': 'identify_device', 'install': 'install_in_safari', 'enable': 'turn_on_developer_mode'}
 IDLE_STAGES = {'waiting'}
+# The stage while the device waits to be tapped under 开发者模式 › 其他设备 (probe.py).
+PAIRING_WAIT = '等待系统配对'
 # Written by Pallas (PhoneControl.noteRunner): whether the runner is on this iPhone, and the system version.
 NOTE = Path('/root/workspace/.phone-control.json')
 # Written by index.cjs when an install ends with the runner in; newer than NOTE means NOTE is stale.
@@ -209,6 +211,7 @@ def status(detect=True):
     say('job', 'running' if job else 'idle')
     say('stage', state['stage'])
     say('installed_until', until(expires))
+    say('paired', 'yes' if files['pairing'] else 'no')
     if renewal.get('expires'):
         say('auto_renewal', ('on' if renewal.get('enabled') else 'off') +
             (f"（上次续期出错：{renewal['lastError']}）" if renewal.get('lastError') else ''))
@@ -365,19 +368,23 @@ def start(args):
 
 def reveal(args):
     if running():
-        say('note', '已有任务在运行，沿用它')
-        return status(detect=False)
+        state = bridge(action='state')
+        if state['stage'] != PAIRING_WAIT or state.get('revealJob'):
+            say('note', '已有任务在运行，沿用它')
+            return status(detect=False)
+        # Waiting for a pairing in a Settings page this device does not show: the plugin ends that wait first.
+        say('note', '先停下等待配对，改为显示开发者模式开关')
     old = too_old()
     if old:
         return refuse_old(old)
     bridge(action='install', mode='reveal', newLogin='--new-login' in args)
-    # Report the first step that needs the person: the profile page, once the tunnel is up (the
-    # first run also downloads cloudflared). Stage changes before that are not worth a turn.
+    # Report the first step that needs the person: the profile page, once there is one
+    # (without Pallas's cloud the first run also downloads cloudflared). Stage changes before that are not worth a turn.
     deadline = time.time() + 90
     time.sleep(2)
     while time.time() < deadline:
         state = bridge(action='state')
-        if state.get('reveal') or state['signerPage'] or not running():
+        if state.get('reveal') or state['signerPage'] or not running(state):
             break
         time.sleep(2)
     return status(detect=False)
