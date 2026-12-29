@@ -17,8 +17,8 @@
 
 Pallas 切到本机引擎，任选一种：
 
-- **插件市场：**「设置 → 能力 → 插件 → 插件市场」搜「手机操控」，点安装。
-- **离线包：**把 `pallasboot-runner.zip` 存到「文件」，打开「设置 → 能力 → 插件」，点「添加插件 → 选择文件或文件夹」，选中 ZIP 后点「导入并启用」。
+- **插件市场：**「扩展 › 插件 › 插件市场」搜「手机操控」，点安装。
+- **离线包：**下载 [`pallas-phone-control.zip`](https://github.com/deemo0666/pallas-phone-control/releases/latest/download/pallas-phone-control.zip)，存到「文件」。打开「扩展 › 插件」，点「+」，再点「选择文件或文件夹」，选中 ZIP 后点「导入并启用」。
 
 装过旧版（包括旧包名 `pallas-siboot-probe`）的，先在插件详情里卸载。签装状态和续期计划存在插件目录之外，卸载不会丢。
 

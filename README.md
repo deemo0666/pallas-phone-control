@@ -17,8 +17,8 @@ A component installed and paired with the Mac installer also works on iOS and iP
 
 Switch Pallas to the on-device engine, then use either option:
 
-- **Plugin market:** open **Settings → Capabilities → Plugins → Plugin Market**, search for "Phone Control", and tap Install.
-- **Offline package:** save `pallasboot-runner.zip` to the Files app, then open **Settings → Capabilities → Plugins**, tap **Add Plugin → Choose File or Folder**, pick the ZIP, and tap **Import and Enable**.
+- **Plugin market:** open **Extensions › Plugins › Plugin Market**, search for "Phone Control", and tap Install.
+- **Offline package:** download [`pallas-phone-control.zip`](https://github.com/deemo0666/pallas-phone-control/releases/latest/download/pallas-phone-control.zip) to the Files app, then open **Extensions › Plugins**, tap **+**, then **Choose File or Folder**, pick the ZIP, and tap **Import and Enable**.
 
 If you have an older version installed (including the old `pallas-siboot-probe` package), uninstall it from the plugin details page first. Your signing state and renewal schedule are kept outside the plugin folder and survive the uninstall.
 
