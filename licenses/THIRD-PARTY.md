@@ -13,11 +13,11 @@
     
     THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-- isideload（https://github.com/nab138/isideload ，提交 326e562，MIT），以下为其许可：
+- isideload（https://github.com/nab138/isideload ，1.0.2，crates.io，MIT），以下为其许可：
 
     MIT License
     
-    Copyright (c) 2025 nab138
+    Copyright (c) 2026 nab138
     
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -37,5 +37,5 @@
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-- apple-codesign-quick 0.1.0（crates.io，LGPL-2.1-or-later），许可全文见 LGPL-2.1.txt。按 LGPL，fork/ 中的源码与构建脚本可用于替换该库后重新链接。
+- apple-codesign-quick 0.2.0 和 macho-ac 0.2.0（crates.io，MPL-2.0），未作修改，许可全文见 MPL-2.0.txt。源码：https://crates.io/crates/apple-codesign-quick/0.2.0 、https://crates.io/crates/macho-ac/0.2.0 。
 - fork/login.rs、fork/error_text.rs、fork/runner.rs 为本插件自写代码（MIT）。

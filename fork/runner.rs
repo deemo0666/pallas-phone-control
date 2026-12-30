@@ -6,7 +6,7 @@ use crate::{
     ui, Args,
 };
 use apple_codesign_quick::{
-    sign_bundle, BundleSigningSettings, ProvisioningProfile, RustCryptoCmsSigner,
+    Bundle, BundleInputs, BundleSigner, ProvisioningProfile, RustCryptoCmsSigner, SigningIdentity,
 };
 use idevice::{
     house_arrest::HouseArrestClient, installation_proxy::InstallationProxyClient, RsdService,
@@ -263,6 +263,22 @@ fn check_profile(parsed: &ProvisioningProfile, udid: &str, cert_der: &[u8], team
     Ok(expiry.duration_since(SystemTime::UNIX_EPOCH).at("Invalid expiration")?.as_secs())
 }
 
+/// Signs the runner and the test bundle in it. The rights and the profile are the runner's own. The library signs nested
+/// apps, extensions and frameworks by itself; the test bundle, which holds the code that runs, comes first by hand.
+fn sign_runner(
+    bundle: &Path,
+    signer: &RustCryptoCmsSigner,
+    entitlements: Dictionary,
+    profile: &[u8],
+) -> apple_codesign_quick::Result<()> {
+    let sign = |path: &Path, inputs: BundleInputs| {
+        BundleSigner { identity: SigningIdentity::certificate(signer)?, bundles: [(std::path::PathBuf::new(), inputs)].into() }
+            .sign(&mut Bundle::open(path)?)
+    };
+    sign(&bundle.join("PlugIns/DSHScreen.xctest"), BundleInputs::default())?;
+    sign(bundle, BundleInputs { entitlements, profile: Some(profile.to_vec()) })
+}
+
 fn runner_id(team_id: &str) -> String {
     format!("io.dshlocal.sideload.t{}.screen.xctrunner", team_id.to_lowercase())
 }
@@ -323,9 +339,7 @@ pub async fn reveal(args: &Args) -> Result<()> {
     }
     let chain = cert.profile_to_certificate_chain(&parsed).at("Invalid signing chain")?;
     let signer = RustCryptoCmsSigner::new(cert.private_key, cert.certificate, chain);
-    let mut settings = BundleSigningSettings::new(&team.team_id, parsed.entitlements().clone(), Some(&signer));
-    settings.embedded_mobileprovision = Some(bytes);
-    sign_bundle(bundle, &settings).at("Runner signing failed")?;
+    sign_runner(bundle, &signer, parsed.entitlements().clone(), bytes).at("Runner signing failed")?;
     let payload = out.join("Payload");
     std::fs::create_dir_all(&payload).at("Cannot stage signed runner")?;
     let name = bundle.file_name().ok_or_else(|| Fail::new("Cannot stage signed runner", ""))?;
@@ -481,10 +495,7 @@ pub async fn install(args: &Args, mut conn: Connection, device: &DeviceInfo) -> 
         .profile_to_certificate_chain(&parsed)
         .at("Invalid signing chain")?;
     let signer = RustCryptoCmsSigner::new(cert.private_key, cert.certificate, chain);
-    let mut settings =
-        BundleSigningSettings::new(&team.team_id, parsed.entitlements().clone(), Some(&signer));
-    settings.embedded_mobileprovision = Some(bytes);
-    sign_bundle(bundle, &settings).at("Runner signing failed")?;
+    sign_runner(bundle, &signer, parsed.entitlements().clone(), bytes).at("Runner signing failed")?;
     ui::ok("Personal Team profile verified and runner signed");
     ui::step(6, "Install the runner on this device");
     let mut conn = tunnel::open(args.device, &args.pairing_path()).await?;

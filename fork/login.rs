@@ -10,7 +10,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use isideload::anisette::remote_v3::RemoteV3AnisetteProvider;
+use isideload::anisette::remote_v3::{RemoteV3AnisetteProvider, ANISETTE_STATE_KEY};
 use isideload::anisette::AnisetteDataGenerator;
 use isideload::auth::apple_account::{
     AppToken, AppleAccount, TwoFactorCallbackParams, TwoFactorCallbackResponse,
@@ -20,6 +20,7 @@ use isideload::dev::developer_session::DeveloperSession;
 use isideload::dev::device_type::{dev_url, DeveloperDeviceType};
 use isideload::dev::teams::{DeveloperTeam, TeamsApi};
 use isideload::util::fs_storage::FsStorage;
+use isideload::util::storage::SideloadingStorage;
 use rootcause::Report;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -42,6 +43,42 @@ struct SavedToken {
     /// Unix seconds.
     expires: u64,
     anisette: String,
+    /// The file of the device identity it was signed in with. Signers up to plugin 0.8.10 did not write it down.
+    #[serde(default = "first_identity")]
+    identity: String,
+}
+
+/// The identities made before Apple's change of 2026-12 (-20970, -29004): without a serial number, and with the system the
+/// server named. Good for no new sign-in, but a session opened with one goes on with it, or renewal would ask everybody
+/// for their password.
+const FIRST_IDENTITY: &str = "anisette_state";
+fn first_identity() -> String {
+    FIRST_IDENTITY.into()
+}
+
+/// The account's folder, with isideload's identity file under a name of ours.
+struct Folder(FsStorage, String);
+impl Folder {
+    fn name<'a>(&'a self, key: &'a str) -> &'a str {
+        if key == ANISETTE_STATE_KEY { &self.1 } else { key }
+    }
+}
+impl SideloadingStorage for Folder {
+    fn store(&self, key: &str, value: &str) -> Result<(), Report> {
+        self.0.store(self.name(key), value)
+    }
+    fn retrieve(&self, key: &str) -> Result<Option<String>, Report> {
+        self.0.retrieve(self.name(key))
+    }
+    fn delete(&self, key: &str) -> Result<bool, Report> {
+        self.0.delete(self.name(key))
+    }
+    fn store_data(&self, key: &str, value: &[u8]) -> Result<(), Report> {
+        self.0.store_data(self.name(key), value)
+    }
+    fn retrieve_data(&self, key: &str) -> Result<Option<Vec<u8>>, Report> {
+        self.0.retrieve_data(self.name(key))
+    }
 }
 
 pub(crate) fn account_dir(storage: &Path, apple_id: &str) -> PathBuf {
@@ -60,13 +97,16 @@ fn seconds(expiry: u64) -> u64 {
     if expiry > 100_000_000_000 { expiry / 1000 } else { expiry }
 }
 
-fn generator(dir: &Path, anisette: &str) -> Result<AnisetteDataGenerator, String> {
-    let provider = RemoteV3AnisetteProvider::new(
+fn generator(dir: &Path, anisette: &str, identity: &str) -> Result<AnisetteDataGenerator, String> {
+    let mut provider = RemoteV3AnisetteProvider::new(
         anisette,
-        Box::new(FsStorage::new(dir.to_owned())),
+        Box::new(Folder(FsStorage::new(dir.to_owned()), identity.to_owned())),
         "0".to_string(),
     )
     .map_err(|e| crate::error_text::report_text(&e))?;
+    if identity == FIRST_IDENTITY {
+        provider = provider.set_client_info_override(None);
+    }
     Ok(AnisetteDataGenerator::new(Arc::new(RwLock::new(provider))))
 }
 
@@ -142,7 +182,7 @@ async fn teams(mut developer: DeveloperSession) -> Result<(DeveloperSession, Vec
 
 /// A developer session from a saved token, checked by listing its teams.
 async fn reopen(dir: &Path, saved: &SavedToken) -> Result<(DeveloperSession, Vec<DeveloperTeam>), String> {
-    let generator = generator(dir, &saved.anisette)?;
+    let generator = generator(dir, &saved.anisette, &saved.identity)?;
     let info = generator
         .get_client_info()
         .await
@@ -179,7 +219,7 @@ where
         }
     }
 
-    let mut account = AppleAccount::new(apple_id, generator(&dir, anisette)?, false, None, Some(3))
+    let mut account = AppleAccount::new(apple_id, generator(&dir, anisette, ANISETTE_STATE_KEY)?, false, None, Some(3))
         .await
         .map_err(|e| crate::error_text::report_text(&e))?;
     account
@@ -205,6 +245,7 @@ where
             duration: token.duration,
             expires: seconds(token.expiry),
             anisette: anisette.to_string(),
+            identity: ANISETTE_STATE_KEY.into(),
         });
     }
     Ok((developer, list))
@@ -303,14 +344,47 @@ mod tests {
             let dir = std::env::temp_dir().join(format!("pallas-anisette-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
-            let mut generator = generator(&dir, server).unwrap();
+            let mut generator = generator(&dir, server, ANISETTE_STATE_KEY).unwrap();
             let info = generator.get_client_info().await.unwrap();
             let client = Arc::new(GrandSlam::new(info, false, None).await.unwrap());
             let data = generator.get_anisette_data(client).await;
             println!("{server}: {}", if data.is_ok() { "ok" } else { "failed" });
             data.unwrap();
-            assert!(dir.join("anisette_state").exists() || std::fs::read_dir(&dir).unwrap().count() > 0);
+            assert!(dir.join(ANISETTE_STATE_KEY).exists());
         }
+    }
+
+    /// Whether Apple takes a sign-in made here at all, asked without an account: an empty name is turned down for being empty
+    /// (-80002) only by a server that got that far. -20970 or -29004 mean that the rules moved and nobody can sign in.
+    /// `cargo test -- --ignored apple_takes_a_sign_in`
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn apple_takes_a_sign_in() {
+        crate::install_crypto();
+        let storage = std::env::temp_dir().join(format!("pallas-first-step-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&storage);
+        let answer = open("", "no password", "https://ani.iloader.app", &storage, |_| async { Err(rootcause::report!("asked for a code").into()) }).await;
+        let _ = std::fs::remove_dir_all(&storage);
+        let text = answer.err().unwrap();
+        assert!(text.contains("-80002"), "{text}");
+    }
+
+    /// A token saved by plugin 0.8.10 or earlier keeps the identity it was signed in with; a new sign-in gets a new one.
+    #[test]
+    fn a_session_keeps_its_identity() {
+        let dir = std::env::temp_dir().join(format!("pallas-identity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("anisette_state"), b"first").unwrap();
+        std::fs::write(dir.join(TOKEN_FILE), br#"{"apple_id":"a@b.c","adsid":"x","token":"t","duration":1,"expires":2,"anisette":"https://a"}"#).unwrap();
+        let saved = read_saved(&dir).unwrap();
+        let files = |identity: &str| Folder(FsStorage::new(dir.clone()), identity.into());
+        assert_eq!(files(&saved.identity).retrieve_data(ANISETTE_STATE_KEY).unwrap().unwrap(), b"first");
+        assert!(files(ANISETTE_STATE_KEY).retrieve_data(ANISETTE_STATE_KEY).unwrap().is_none());
+        files(ANISETTE_STATE_KEY).store_data(ANISETTE_STATE_KEY, b"second").unwrap();
+        assert_eq!(std::fs::read(dir.join("anisette_state")).unwrap(), b"first");
+        assert_eq!(files("x").retrieve_data("key").unwrap(), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -321,7 +395,7 @@ mod tests {
             let dir = account_dir(&storage, id);
             std::fs::create_dir_all(&dir).unwrap();
             write_saved(&dir, &SavedToken { apple_id: id.into(), adsid: "x".into(), token: "t".into(),
-                duration: 1, expires, anisette: "https://a".into() });
+                duration: 1, expires, anisette: "https://a".into(), identity: ANISETTE_STATE_KEY.into() });
         };
         save("one@x.y", now() + 3600);
         save("old@x.y", now() + 60);

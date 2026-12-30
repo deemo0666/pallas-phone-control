@@ -55,11 +55,11 @@ Renewal reuses the same device pairing, Apple session and certificate. If the pa
 The agent normally runs these for you. Replace the version in the path if yours differs.
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.10/setup.sh status        # current state and next step
-sh /root/workspace/pallasboot-runner-0.8.10/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
-sh /root/workspace/pallasboot-runner-0.8.10/setup.sh wait [seconds]
-sh /root/workspace/pallasboot-runner-0.8.10/setup.sh reveal        # make Developer Mode appear
-sh /root/workspace/pallasboot-runner-0.8.10/renew.sh status        # also: enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.11/setup.sh status        # current state and next step
+sh /root/workspace/pallasboot-runner-0.8.11/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
+sh /root/workspace/pallasboot-runner-0.8.11/setup.sh wait [seconds]
+sh /root/workspace/pallasboot-runner-0.8.11/setup.sh reveal        # make Developer Mode appear
+sh /root/workspace/pallasboot-runner-0.8.11/renew.sh status        # also: enable | disable | now
 ```
 
 If `start` reports `signing_home_unavailable`, restart Pallas and try again.
@@ -72,4 +72,4 @@ If `start` reports `signing_home_unavailable`, restart Pallas and try again.
 
 ## Source and licenses
 
-The signer is based on [siboot](https://github.com/FrizzleM/siboot/tree/4ae7ef873490ee6ca7b9111e5ad2cf4fc0cb664d/minis) (MIT), with idevice and isideload (MIT) and apple-codesign-quick (LGPL-2.1-or-later). Patches, runner sources and build scripts are in `fork/`; `runner.sha256` lists the checksums of the device-side files. See [LICENSE.md](LICENSE.md) and [licenses/THIRD-PARTY.md](licenses/THIRD-PARTY.md).
+The signer is based on [siboot](https://github.com/FrizzleM/siboot/tree/4ae7ef873490ee6ca7b9111e5ad2cf4fc0cb664d/minis) (MIT), with idevice and isideload (MIT) and apple-codesign-quick (MPL-2.0). Patches, runner sources and build scripts are in `fork/`; `runner.sha256` lists the checksums of the device-side files. See [LICENSE.md](LICENSE.md) and [licenses/THIRD-PARTY.md](licenses/THIRD-PARTY.md).

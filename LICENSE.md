@@ -18,4 +18,4 @@ Anyone who obtains the official plugin package (from npm, the Pallas Agent plugi
 
 ## Third-party components
 
-The signer `siboot-runner-aarch64` is built from third-party source listed in `licenses/THIRD-PARTY.md`, each governed by its original license. It statically links apple-codesign-quick, licensed under the LGPL 2.1 or later (`licenses/LGPL-2.1.txt`). As that license requires, you may modify the signer for your own use and rebuild and relink it with a modified version of that library, using the source and build script in `fork/`, and reverse-engineer it to debug such modifications. Nothing in this license restricts the rights the LGPL gives you for that library.
+The signer `siboot-runner-aarch64` is built from third-party source listed in `licenses/THIRD-PARTY.md`, each governed by its original license. It statically links apple-codesign-quick and macho-ac, unmodified, under the Mozilla Public License 2.0 (`licenses/MPL-2.0.txt`); their source is on crates.io, as listed there. Nothing in this license restricts the rights that license gives you for those libraries.

@@ -18,4 +18,4 @@ Copyright © 2026 deemo0666. All rights reserved.
 
 ## 第三方组件
 
-签装器 `siboot-runner-aarch64` 由 `licenses/THIRD-PARTY.md` 列出的第三方源码编译，各自适用其原许可。它静态链接了按 LGPL 2.1 或更新版本授权的 apple-codesign-quick（`licenses/LGPL-2.1.txt`）。按该许可的要求，你可以为自用修改签装器，用 `fork/` 中的源码和构建脚本把它与修改过的该库重新构建、重新链接，并为调试这类修改而对它进行逆向工程。本许可不限制 LGPL 就该库给予你的任何权利。
+签装器 `siboot-runner-aarch64` 由 `licenses/THIRD-PARTY.md` 列出的第三方源码编译，各自适用其原许可。它静态链接了 apple-codesign-quick 和 macho-ac，未作修改，按 Mozilla Public License 2.0 授权（`licenses/MPL-2.0.txt`），源码在 crates.io，地址见上述清单。本许可不限制该许可就这两个库给予你的任何权利。

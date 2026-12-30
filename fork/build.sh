@@ -2,7 +2,7 @@
 # Build on ARM64 Linux with Rust, a musl C toolchain, cmake and clang
 # (or on a Mac with `cargo zigbuild --target aarch64-unknown-linux-musl`).
 # Uses only siboot (MIT) and upstream crates: idevice and isideload (MIT),
-# apple-codesign-quick (LGPL-2.1-or-later). The SideInstaller submodule is not fetched.
+# apple-codesign-quick (MPL-2.0). The SideInstaller submodule is not fetched.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 base=$(dirname "$here")

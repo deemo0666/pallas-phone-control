@@ -55,11 +55,11 @@ Pallas 切到本机引擎，任选一种：
 这些命令通常由 agent 执行。路径里的版本号按实际版本替换。
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.10/setup.sh status        # 当前状态和下一步
-sh /root/workspace/pallasboot-runner-0.8.10/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
-sh /root/workspace/pallasboot-runner-0.8.10/setup.sh wait [秒]
-sh /root/workspace/pallasboot-runner-0.8.10/setup.sh reveal        # 让开发者模式出现
-sh /root/workspace/pallasboot-runner-0.8.10/renew.sh status        # 另有 enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.11/setup.sh status        # 当前状态和下一步
+sh /root/workspace/pallasboot-runner-0.8.11/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
+sh /root/workspace/pallasboot-runner-0.8.11/setup.sh wait [秒]
+sh /root/workspace/pallasboot-runner-0.8.11/setup.sh reveal        # 让开发者模式出现
+sh /root/workspace/pallasboot-runner-0.8.11/renew.sh status        # 另有 enable | disable | now
 ```
 
 `start` 报 `signing_home_unavailable` 时，重新启动 Pallas 后重试。
@@ -72,4 +72,4 @@ sh /root/workspace/pallasboot-runner-0.8.10/renew.sh status        # 另有 enab
 
 ## 源码与许可
 
-签装器基于 [siboot](https://github.com/FrizzleM/siboot/tree/4ae7ef873490ee6ca7b9111e5ad2cf4fc0cb664d/minis)（MIT），并使用 idevice、isideload（MIT）和 apple-codesign-quick（LGPL-2.1-or-later）。补丁、执行器源码和构建脚本在 `fork/`，`runner.sha256` 记录设备端文件的校验值。详见 [LICENSE.zh-CN.md](LICENSE.zh-CN.md) 和 [licenses/THIRD-PARTY.md](licenses/THIRD-PARTY.md)。
+签装器基于 [siboot](https://github.com/FrizzleM/siboot/tree/4ae7ef873490ee6ca7b9111e5ad2cf4fc0cb664d/minis)（MIT），并使用 idevice、isideload（MIT）和 apple-codesign-quick（MPL-2.0）。补丁、执行器源码和构建脚本在 `fork/`，`runner.sha256` 记录设备端文件的校验值。详见 [LICENSE.zh-CN.md](LICENSE.zh-CN.md) 和 [licenses/THIRD-PARTY.md](licenses/THIRD-PARTY.md)。
