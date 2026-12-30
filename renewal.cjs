@@ -5,6 +5,12 @@ const {randomUUID} = require('node:crypto');
 const HOUR = 3600000;
 const DIR = `pallasboot-runner-${require('./package.json').version}`;
 
+// The component this plugin carries, by the digest its signer accepts.
+function carried() {
+  try { return /^([0-9a-f]{64}) [ *]ScreenRunner\.ipa$/m.exec(fs.readFileSync(path.join(__dirname, 'runner.sha256'), 'utf8'))?.[1]; }
+  catch { return undefined; }
+}
+
 function create(workspace, run, windowMs = 48 * HOUR) {
   const file = path.join(path.dirname(workspace), '.pallasboot-renewal.json');
   // From before the PallasBoot rename (plugin 0.6.x).
@@ -26,7 +32,7 @@ function create(workspace, run, windowMs = 48 * HOUR) {
         if (!Number.isSafeInteger(args.expires) || args.expires < 1 ||
             !Number.isInteger(args.port) || args.port < 1 || args.port > 65535) throw Error('Invalid renewal receipt');
         save({...state, enabled:state.expires ? state.enabled : true, expires:args.expires,
-              port:args.port, lastAttempt:0, lastError:null});
+              port:args.port, lastAttempt:0, lastError:null, runner:carried()});
         break;
       case 'enable':
       case 'disable':
@@ -41,7 +47,10 @@ function create(workspace, run, windowMs = 48 * HOUR) {
       case 'status': break;
       default: throw Error('Unknown renewal operation');
     }
-    return read();
+    // A new plugin does not change the component on the device: that takes another signing. Installs up to 0.8.12 did not
+    // say which component they put there, and it was an older one. None from a Mac installer has a record here.
+    const now = read(), own = carried();
+    return {...now, outdated:!!(now.expires && own && now.runner !== own)};
   }
   async function check() {
     if (busy) return false;

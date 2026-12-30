@@ -22,6 +22,8 @@ Switch Pallas to the on-device engine, then use either option:
 
 If you have an older version installed (including the old `pallas-siboot-probe` package), uninstall it from the plugin details page first. Your signing state and renewal schedule are kept outside the plugin folder and survive the uninstall.
 
+Once the plugin is installed, say **"Set up phone control"** in Pallas and it will walk you through the whole setup, step by step.
+
 ## Set it up
 
 In an on-device chat, say **"Set up phone control"**. The agent checks what is already done, skips those steps, and guides you through the rest one step at a time. The first time, you will be asked to:
@@ -55,11 +57,11 @@ Renewal reuses the same device pairing, Apple session and certificate. If the pa
 The agent normally runs these for you. Replace the version in the path if yours differs.
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.11/setup.sh status        # current state and next step
-sh /root/workspace/pallasboot-runner-0.8.11/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
-sh /root/workspace/pallasboot-runner-0.8.11/setup.sh wait [seconds]
-sh /root/workspace/pallasboot-runner-0.8.11/setup.sh reveal        # make Developer Mode appear
-sh /root/workspace/pallasboot-runner-0.8.11/renew.sh status        # also: enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.13/setup.sh status        # current state and next step
+sh /root/workspace/pallasboot-runner-0.8.13/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
+sh /root/workspace/pallasboot-runner-0.8.13/setup.sh wait [seconds]
+sh /root/workspace/pallasboot-runner-0.8.13/setup.sh reveal        # make Developer Mode appear
+sh /root/workspace/pallasboot-runner-0.8.13/renew.sh status        # also: enable | disable | now
 ```
 
 If `start` reports `signing_home_unavailable`, restart Pallas and try again.

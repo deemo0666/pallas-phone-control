@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Download the developer image the runner needs (fork/ddi.rs mounts it), once, with pinned hashes.
+"""Fetch the developer image the runner needs (fork/ddi.rs mounts it), once, with pinned hashes.
 
 The same snapshot of Apple's signed image Pallas's Mac installer uses; iOS verifies its
-personalized ticket, and the hashes pin the download.
+personalized ticket, and the hashes pin the copy. The plugin carries it (image/) and hands it over on
+this device: many networks in mainland China cannot reach GitHub, which is only asked when that fails.
 """
 import errno
 import hashlib
 import http.client
+import json
 import os
 from pathlib import Path
+import time
 import urllib.error
 import urllib.request
 
@@ -29,6 +32,31 @@ def digest(path):
     return h.hexdigest()
 
 
+def fetch(url, part, want):
+    with urllib.request.urlopen(url, timeout=120) as res, open(part, 'wb') as out:
+        while chunk := res.read(1 << 20):
+            out.write(chunk)
+    return digest(part) == want
+
+
+def from_plugin(name, part, want):
+    """The plugin's own copy. Its server closes for a moment when Pallas was in the background."""
+    try:
+        port = json.loads(Path(os.environ['PALLASBOOT_CONFIG']).read_text())['port']
+    except (KeyError, OSError, ValueError):
+        return False
+    for attempt in range(4):
+        if attempt:
+            time.sleep(2)
+        try:
+            return fetch(f'http://10.0.2.2:{port}/asset/{name}', part, want)
+        except urllib.error.HTTPError:
+            return False
+        except (urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException):
+            pass
+    return False
+
+
 def prepare():
     home = Path(os.environ.get('PALLAS_SIGN_HOME', '/root/.pallasboot')) / 'ddi'
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -36,14 +64,12 @@ def prepare():
         path = home / name
         if path.is_file() and digest(path) == want:
             continue
-        print('正在下载开发者运行环境', name, flush=True)
         part = path.with_suffix(path.suffix + '.part')
         try:
-            with urllib.request.urlopen(BASE + name, timeout=120) as res, open(part, 'wb') as out:
-                while chunk := res.read(1 << 20):
-                    out.write(chunk)
-            if digest(part) != want:
-                raise SystemExit('Stopped: 开发者运行环境校验失败')
+            if not from_plugin(name, part, want):
+                print('正在下载开发者运行环境', name, flush=True)
+                if not fetch(BASE + name, part, want):
+                    raise SystemExit('Stopped: 开发者运行环境校验失败')
             os.replace(part, path)
         finally:
             part.unlink(missing_ok=True)
@@ -60,7 +86,9 @@ def main():
                 raise SystemExit('Stopped: 设备存储空间不足')
             if error.filename or error.errno in (errno.EROFS, errno.EACCES, errno.EIO):
                 raise SystemExit('Stopped: 本机签装目录不可写。')
-        detail = 'HTTP ' + str(error.code) if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+        # URLError alone says nothing: its reason tells a reset from a timeout or a name that did not resolve.
+        cause = error.reason if isinstance(getattr(error, 'reason', None), Exception) else error
+        detail = 'HTTP ' + str(error.code) if isinstance(error, urllib.error.HTTPError) else type(cause).__name__
         raise SystemExit(f'Stopped: 开发者运行环境下载失败，连不上 raw.githubusercontent.com（{detail}）')
 
 

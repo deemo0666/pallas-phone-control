@@ -5,11 +5,14 @@ const { createHash, createHmac, randomBytes } = require('node:crypto');
 
 const files = ['install.sh', 'renew.sh', 'reveal.sh', 'probe.py', 'runner-ui.py', 'vault.py',
   'ddi.py', 'reveal.py', 'pallasboot-runner-aarch64', 'runner.sha256', 'ScreenRunner.ipa'];
+// Apple's developer image. ddi.py fetches it itself: Pallas takes a job with exactly the files above.
+const image = ['Image.dmg', 'Image.dmg.trustcache', 'BuildManifest.plist'];
 
 function create(workspace, endpoint) {
   const active = new Map();
   let manifest;
   function asset(name) {
+    if (image.includes(name)) return path.join(__dirname, 'image', name);
     return files.includes(name) ? path.join(__dirname, name) : undefined;
   }
   function proof(id, nonce) {

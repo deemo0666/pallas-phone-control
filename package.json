@@ -1,6 +1,6 @@
 {
   "name": "pallas-phone-control",
-  "version": "0.8.11",
+  "version": "0.8.13",
   "description": "手机操控 Phone Control：让 Pallas Agent 操作这台设备上的其他 App。安装后在本机对话里说「开通手机操控」。",
   "keywords": [
     "dsh-plugin",
@@ -19,6 +19,9 @@
     "url": "https://github.com/deemo0666/pallas-phone-control/issues"
   },
   "main": "index.cjs",
+  "scripts": {
+    "prepack": "[ ! -f ../runner_inputs.py ] || python3 ../runner_inputs.py"
+  },
   "files": [
     "index.cjs",
     "renewal.cjs",
@@ -43,6 +46,7 @@
     "pallasboot-runner-aarch64",
     "runner.sha256",
     "ScreenRunner.ipa",
+    "image/",
     "LICENSE.md",
     "LICENSE.zh-CN.md",
     "licenses/",

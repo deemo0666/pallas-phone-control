@@ -38,4 +38,5 @@
     SOFTWARE.
 
 - apple-codesign-quick 0.2.0 和 macho-ac 0.2.0（crates.io，MPL-2.0），未作修改，许可全文见 MPL-2.0.txt。源码：https://crates.io/crates/apple-codesign-quick/0.2.0 、https://crates.io/crates/macho-ac/0.2.0 。
+- image/ 是 Apple 签名的开发者磁盘映像（Xcode_iOS_DDI_Personalized），版权归 Apple，未作修改，不在本插件的许可范围内。取自 https://github.com/doronz88/DeveloperDiskImage ，提交 e2aaeac。
 - fork/login.rs、fork/error_text.rs、fork/runner.rs 为本插件自写代码（MIT）。

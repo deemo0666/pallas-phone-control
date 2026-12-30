@@ -33,7 +33,7 @@ sh /root/workspace/{{DIR}}/setup.sh reset       # 清除配对、Apple 登录和
 - `enable_control` 表示组件已安装并已配对，开关关闭。请用户在 Pallas 的「手机操控」页打开开关。无需重装或重新配对。
 - `check_control` 表示主 App 暂时没有确认当前状态。回到 Pallas 前台后再查一次，仍查不到就如实说明，不能推断未开通或启动签装。
 - 第一次开通（`paired: no`，`next: start`）先弄清「设置 → 隐私与安全性」最下面有没有「开发者模式」。用户已经说过就不再问；没说过就用一句话问他，结束这一轮。说没有就执行 `setup.sh reveal`，说有就执行 `setup.sh start`。不要没问就 `start`：没有这个开关的手机等不到配对。
-- `start`、`renew`：只在用户请求开通或续期时执行 `setup.sh start`，再按新的 `next` 处理。`renew` 表示组件快到期或已过期，同样重新签装；已有配对和登录会自动复用，通常不需要用户操作。
+- `start`、`renew`：只在用户请求开通或续期时执行 `setup.sh start`，再按新的 `next` 处理。`renew` 表示组件快到期、已过期，或者比插件带的旧（状态里有 `component: outdated`），同样重新签装；已有配对和登录会自动复用，通常不需要用户操作。
 - `tunnel_unavailable`：请用户在 Pallas 前台再试一次。第一次连接时 Pallas 会先说明，接着系统问能否添加 VPN 配置，要点「允许」并输入锁屏密码；这个连接只连这台设备本身，不经过外网。
 - `connect_vpn`（旧版 Pallas）：请用户打开 LocalDevVPN，点连接，看到 Connected 后回到 Pallas。
 - `allow_local_network`：请用户到「设置 → 隐私与安全性 → 本地网络」打开 Pallas Agent，再回来。
@@ -56,7 +56,8 @@ sh /root/workspace/{{DIR}}/setup.sh reset       # 清除配对、Apple 登录和
 - 用户说「手机操控续期没成功」（点了续期失败的通知，或设置里有效期一行显示「续期没成功」「已过期」）：跑 `status`，用一两句话说明 `auto_renewal` 里的出错原因，然后执行 `setup.sh start` 重新签装；需要重新登录安装用的 Apple 账号时，`next` 会是 `sign_in`，照常处理。
 - `ios_too_old` 只表示当前系统无法从手机上发起新配对。已经用 Mac 装好并配对的组件可以正常用。当前有 `iphone_screen` 时按主 App 的实时状态处理。确实缺少组件或需要重新配对时，引导用户用 Mac 安装器连接这台设备，之后回到 Pallas 打开「手机操控」页的开关。不要要求升级系统，也不要执行 `start` 或 `reveal`。
 - `enable_plugin`：插件没有启用，请用户在插件列表里启用它。
-- 用户明确要求用新版插件更新 ScreenRunner 时，运行一次 `setup.sh start` 安装随包执行器，即使首次 `status` 因旧组件签名仍有效而返回 `verify`。本轮安装完成后按正常流程验证。
+- 状态里有 `component: outdated`：升级插件不会换掉已经装上的组件，要重新签装一次。用户说开通、继续、更新或验证手机操控，都先告诉他组件有新版、你来更新，再执行一次 `setup.sh start`，装好后验证；不要拿旧组件验证完就说开通好了。用户只问状态时，说一句组件有新版、要不要现在更新。
+- 用户明确要求重新安装或更新组件（ScreenRunner）时，运行一次 `setup.sh start`，即使 `status` 返回 `verify`。本轮安装完成后按正常流程验证。
 - 验证或使用时若报 `runner_launch_refused`（「系统没有让手机操控启动」）：先跑 `status`。`installed_until` 显示已过期，或 `next` 是 `renew`，就是组件过期了：直接执行 `setup.sh start` 重新签装，不要挂运行环境，也不要让用户去信任。没过期时，先执行 `setup.sh ddi`（重启后要重新挂载组件需要的开发者运行环境，约半分钟），看到 `next: verify` 再验证一次。仍被拒，或用户说屏幕上弹出了「未受信任的开发者」，就是还没信任开发者：按 `trust_developer` 带用户去信任，再验证。不要让用户自己去设置里试手机操控。
 - 验证时若报 `runner_unavailable`（「手机操控没有回应」）：组件已装好，多半是系统要锁屏密码时等得久了。不要重新签装，也不要让用户去设置里找；用一句话请用户照卡片再试一次，系统要密码时输入后稍等几秒，然后结束这一轮。
 - `trust_developer`：组件刚装好，iOS 要用户先信任它的开发者才让它启动，否则会弹「未受信任的开发者」。只用一句话说组件装好了，照下面的卡片去设置里信任开发者、再试一下（例：「组件装好了，下面的卡片会带你去设置里信任开发者，再试一下就开通好了。」）。用户找不到时再细说：「设置 → 通用 → VPN 与设备管理」，在「开发者 App」下点写着安装用的 Apple 账号的那一行（以「iPhone Developer:」开头），点「信任“账号”」，弹窗里再点「信任」。点了提示「无法信任」时，多半是「设置」还停在组件重装前打开过的旧页面：请用户返回「VPN 与设备管理」列表，重新点进那一行再信任。这一步可能在任务还在收尾时就出现（`job: running`），照样这样说。说完就结束这一轮。用户说已经信任后，先执行 `setup.sh trusted`（它会等任务收完尾），再按 `verify` 验证。页面上只剩「删除 App」说明早就信任过，同样执行 `setup.sh trusted`。

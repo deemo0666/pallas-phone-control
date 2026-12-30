@@ -22,6 +22,8 @@ Pallas 切到本机引擎，任选一种：
 
 装过旧版（包括旧包名 `pallas-siboot-probe`）的，先在插件详情里卸载。签装状态和续期计划存在插件目录之外，卸载不会丢。
 
+装好后在 Pallas 里说**「开通手机操控」**，它会带你一步步走完。
+
 ## 开通
 
 在本机对话里说**「开通手机操控」**。agent 会检查哪些已经完成并跳过，其余的每次带你做一步。第一次需要：
@@ -55,11 +57,11 @@ Pallas 切到本机引擎，任选一种：
 这些命令通常由 agent 执行。路径里的版本号按实际版本替换。
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.11/setup.sh status        # 当前状态和下一步
-sh /root/workspace/pallasboot-runner-0.8.11/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
-sh /root/workspace/pallasboot-runner-0.8.11/setup.sh wait [秒]
-sh /root/workspace/pallasboot-runner-0.8.11/setup.sh reveal        # 让开发者模式出现
-sh /root/workspace/pallasboot-runner-0.8.11/renew.sh status        # 另有 enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.13/setup.sh status        # 当前状态和下一步
+sh /root/workspace/pallasboot-runner-0.8.13/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
+sh /root/workspace/pallasboot-runner-0.8.13/setup.sh wait [秒]
+sh /root/workspace/pallasboot-runner-0.8.13/setup.sh reveal        # 让开发者模式出现
+sh /root/workspace/pallasboot-runner-0.8.13/renew.sh status        # 另有 enable | disable | now
 ```
 
 `start` 报 `signing_home_unavailable` 时，重新启动 Pallas 后重试。

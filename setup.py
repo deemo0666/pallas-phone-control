@@ -253,17 +253,23 @@ def status(detect=True):
     if control == 'unknown':
         say('next', 'check_control')
         return 'check_control'
-    if state.get('trustPending') and not missing:
+    # The plugin carries a newer component than the one it installed here: signed again like one that is due.
+    old_component = renewal.get('outdated') is True and not missing and not too_old(state)
+    if old_component:
+        say('component', 'outdated（插件带了更新的组件，签名没到期也要重新签装才会换上）')
+    # Whether that older one was ever trusted no longer matters: the new one asks for it itself if it must.
+    if state.get('trustPending') and not missing and not old_component:
         # An installed component may still require the person to trust its developer.
         say('next', 'trust_developer')
         return 'trust_developer'
     if control == 'disabled':
         say('next', 'enable_control')
         return 'enable_control'
+    lasts = not old_component and (not expires or expires - time.time() > WINDOW)
     # A Mac install has no on-device pairing record or renewal plan. Only setup of a
     # new on-device pairing requires iOS 27. Leave a real renewal due to the signer.
     can_check = control == 'on' or (control is None and runner == 'installed')
-    if can_check and (not expires or expires - time.time() > WINDOW or too_old(state)):
+    if can_check and (lasts or too_old(state)):
         say('next', 'verify')
         return 'verify'
     if state['stage'] == REVEALED:
@@ -282,7 +288,7 @@ def status(detect=True):
         if classify(reason) == 'verify_failed':
             for line in pairing_checks():
                 say('pairing_check', line)
-    if not missing and control != 'unlinked' and (state['stage'] == DONE or (expires and expires - time.time() > WINDOW)):
+    if not missing and control != 'unlinked' and not old_component and (state['stage'] == DONE or (expires and lasts)):
         say('next', 'verify')
         return 'verify'
     if reason and classify(reason) != 'failed':
