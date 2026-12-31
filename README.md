@@ -57,11 +57,11 @@ Renewal reuses the same device pairing, Apple session and certificate. If the pa
 The agent normally runs these for you. Replace the version in the path if yours differs.
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.13/setup.sh status        # current state and next step
-sh /root/workspace/pallasboot-runner-0.8.13/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
-sh /root/workspace/pallasboot-runner-0.8.13/setup.sh wait [seconds]
-sh /root/workspace/pallasboot-runner-0.8.13/setup.sh reveal        # make Developer Mode appear
-sh /root/workspace/pallasboot-runner-0.8.13/renew.sh status        # also: enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.14/setup.sh status        # current state and next step
+sh /root/workspace/pallasboot-runner-0.8.14/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
+sh /root/workspace/pallasboot-runner-0.8.14/setup.sh wait [seconds]
+sh /root/workspace/pallasboot-runner-0.8.14/setup.sh reveal        # make Developer Mode appear
+sh /root/workspace/pallasboot-runner-0.8.14/renew.sh status        # also: enable | disable | now
 ```
 
 If `start` reports `signing_home_unavailable`, restart Pallas and try again.
