@@ -59,6 +59,15 @@ async fn host_app(conn: &mut Connection) -> Result<String> {
     }
 }
 
+/// iOS starts what a paid team signed without the trust step in Settings that a free account's needs (runner-ui.py reads this).
+pub const NOTHING_TO_TRUST: &str = "Signed by a paid team: nothing to trust in Settings";
+
+/// The component this home installed last.
+pub fn installed_id(home: &Path) -> Option<String> {
+    let receipt: Receipt = serde_json::from_slice(&std::fs::read(home.join("runner-receipt.json")).ok()?).ok()?;
+    Some(receipt.bundle)
+}
+
 pub fn renewing() -> bool {
     std::env::var_os("PALLAS_RENEWAL").is_some()
 }
@@ -132,6 +141,11 @@ async fn app(conn: &mut Connection, id: &str) -> Result<Dictionary> {
         .ok_or_else(|| Fail::new("Expected app missing", id))
 }
 
+async fn remove(conn: &mut Connection, id: &str) -> std::result::Result<(), idevice::IdeviceError> {
+    if app(conn, id).await.is_err() { return Ok(()); }
+    InstallationProxyClient::connect_rsd(&mut conn.adapter, &mut conn.handshake).await?.uninstall(id, None).await
+}
+
 fn select_certificate(certs: &Vec<isideload::dev::certificates::DevelopmentCertificate>) -> Option<Vec<String>> {
     // This callback runs only after Apple's certificate-limit response.
     ui::warn("Apple 开发证书名额已满（Apple 7460）");
@@ -187,11 +201,13 @@ async fn existing_certificate(
 }
 
 /// The signing identity for a manual install or a reveal: the stored one, or a new certificate
-/// after the person chooses which old one to revoke when the team has no room.
+/// after the person chooses which old one to revoke when the team has no room. In a paid team an old
+/// one may be a colleague's, or what an app in development runs on: none is offered there.
 async fn new_identity(
     email: &str,
     dev: &mut isideload::dev::developer_session::DeveloperSession,
     team: &isideload::dev::teams::DeveloperTeam,
+    paid: bool,
     storage: &FsStorage,
 ) -> Result<CertificateIdentity> {
     CertificateIdentity::retrieve(
@@ -200,7 +216,7 @@ async fn new_identity(
         dev,
         team,
         storage,
-        &MaxCertsBehavior::Prompt(select_prompt as account::CertPrompt),
+        &if paid { MaxCertsBehavior::Error } else { MaxCertsBehavior::Prompt(select_prompt as account::CertPrompt) },
     )
     .await
     .map_err(|e| {
@@ -223,28 +239,37 @@ async fn new_identity(
     })
 }
 
-/// A free team's profile for this certificate, App ID and device that ends within eight days.
-/// Returns its expiry in Unix seconds.
-fn check_profile(parsed: &ProvisioningProfile, udid: &str, cert_der: &[u8], team_id: &str, id: &str) -> Result<u64> {
+fn from_free_team(profile: &ProvisioningProfile) -> bool {
+    profile.plist().get("LocalProvision").and_then(Value::as_boolean) == Some(true)
+}
+
+/// That the profile is for this certificate, App ID and device. Returns when the signature ends, in Unix seconds: a free
+/// team's profile lasts a week, a paid one's a year, and there the certificate may end first.
+fn check_profile(parsed: &ProvisioningProfile, udid: &str, cert: &x509_cert::Certificate, team_id: &str, id: &str) -> Result<u64> {
     let p = parsed.plist();
-    let expiry: SystemTime = p
+    let cert_der = cert.to_der().at("Invalid certificate")?;
+    let mut expiry: SystemTime = p
         .get("ExpirationDate")
         .and_then(Value::as_date)
         .ok_or_else(|| Fail::new("Missing expiry", ""))?
         .into();
-    // A paid team's profile lasts a year and has no LocalProvision: the runner and its renewal are
-    // built around a free Personal Team, so say plainly which account to use instead.
-    if p.get("LocalProvision").and_then(Value::as_boolean) != Some(true) {
-        return Err(Fail::new(crate::login::PAID_TEAM_PROFILE, "profile has no LocalProvision"));
+    let free = from_free_team(parsed);
+    let longest = Duration::from_secs(if free { 8 } else { 366 } * 86400);
+    if !free {
+        expiry = expiry.min(cert.tbs_certificate.validity.not_after.to_system_time());
+    }
+    // A paid team's new device can wait for Apple, up to three days, before profiles list it.
+    if !p
+        .get("ProvisionedDevices")
+        .and_then(Value::as_array)
+        .is_some_and(|a| a.iter().any(|v| v.as_string() == Some(udid)))
+    {
+        return Err(Fail::new("Device registration failed: Apple has not added this device to the team's profile yet.", ""));
     }
     if !p
-            .get("ProvisionedDevices")
-            .and_then(Value::as_array)
-            .is_some_and(|a| a.iter().any(|v| v.as_string() == Some(udid)))
-        || !p
             .get("DeveloperCertificates")
             .and_then(Value::as_array)
-            .is_some_and(|a| a.iter().any(|v| v.as_data() == Some(cert_der)))
+            .is_some_and(|a| a.iter().any(|v| v.as_data() == Some(cert_der.as_slice())))
         || parsed
             .entitlements()
             .get("application-identifier")
@@ -253,33 +278,30 @@ fn check_profile(parsed: &ProvisioningProfile, udid: &str, cert_der: &[u8], team
         || expiry
             .duration_since(SystemTime::now())
             .at("Expired profile")?
-            > Duration::from_secs(8 * 86400)
+            > longest
     {
         return Err(Fail::new(
-            "Profile does not match a free team, certificate and target device",
+            "Profile does not match the team, certificate and target device",
             "",
         ));
     }
     Ok(expiry.duration_since(SystemTime::UNIX_EPOCH).at("Invalid expiration")?.as_secs())
 }
 
-/// Signs the runner and the test bundle in it. The rights and the profile are the runner's own. The library signs nested
-/// apps, extensions and frameworks by itself; the test bundle, which holds the code that runs, comes first by hand.
+/// Signs the runner. The rights and the profile are the runner's own; the library signs the test bundle in it, which holds
+/// the code that runs, by itself and first.
 fn sign_runner(
     bundle: &Path,
     signer: &RustCryptoCmsSigner,
     entitlements: Dictionary,
     profile: &[u8],
 ) -> apple_codesign_quick::Result<()> {
-    let sign = |path: &Path, inputs: BundleInputs| {
-        BundleSigner { identity: SigningIdentity::certificate(signer)?, bundles: [(std::path::PathBuf::new(), inputs)].into() }
-            .sign(&mut Bundle::open(path)?)
-    };
-    sign(&bundle.join("PlugIns/DSHScreen.xctest"), BundleInputs::default())?;
-    sign(bundle, BundleInputs { entitlements, profile: Some(profile.to_vec()) })
+    let inputs = BundleInputs { entitlements, profile: Some(profile.to_vec()) };
+    BundleSigner { identity: SigningIdentity::certificate(signer)?, bundles: [(std::path::PathBuf::new(), inputs)].into() }
+        .sign(&mut Bundle::open(bundle)?)
 }
 
-fn runner_id(team_id: &str) -> String {
+pub fn runner_id(team_id: &str) -> String {
     format!("io.dshlocal.sideload.t{}.screen.xctrunner", team_id.to_lowercase())
 }
 
@@ -302,7 +324,7 @@ pub async fn reveal(args: &Args) -> Result<()> {
     let udid = args.udid.as_deref().ok_or_else(|| Fail::new("UDID required", ""))?;
     let out = args.out.as_deref().ok_or_else(|| Fail::new("Output folder required", ""))?;
     check_runner_ipa(archive)?;
-    ui::step(4, "Sign in with your free Apple Account");
+    ui::step(4, "Sign in with an Apple Account (a free one will do)");
     let mut session = account::sign_in(args).await?;
     let team = &session.selected;
     let dev = &mut session.developer;
@@ -320,15 +342,14 @@ pub async fn reveal(args: &Args) -> Result<()> {
     };
     ui::step(5, "Sign the Pallas runner");
     let storage = FsStorage::new(args.home.join("isideload"));
-    let cert = new_identity(&session.email, dev, team, &storage).await?;
+    let cert = new_identity(&session.email, dev, team, session.paid, &storage).await?;
     let profile = dev
         .download_team_provisioning_profile(team, &app_id, None)
         .await
         .at("Cannot obtain profile")?;
     let bytes = profile.encoded_profile.as_ref();
     let parsed = ProvisioningProfile::parse(bytes).at("Invalid profile")?;
-    let cert_der = cert.certificate.to_der().at("Invalid certificate")?;
-    check_profile(&parsed, udid, &cert_der, &team.team_id, &id)?;
+    check_profile(&parsed, udid, &cert.certificate, &team.team_id, &id)?;
     let unpack = Application::new(Path::new(archive).into()).at("Cannot unpack runner")?;
     let bundle = &unpack.bundle.bundle_dir;
     for dir in [bundle.clone(), bundle.join("PlugIns/DSHScreen.xctest")] {
@@ -404,15 +425,10 @@ pub async fn install(args: &Args, mut conn: Connection, device: &DeviceInfo) -> 
     }
     ui::detail(&format!("runner serves {}", links.iter().map(|(h, _)| h.as_str()).collect::<Vec<_>>().join(", ")));
     drop(conn);
-    ui::step(4, "Sign in with your free Apple Account");
+    ui::step(4, "Sign in with an Apple Account (a free one will do)");
     let mut session = account::sign_in(args).await?;
     let team = &session.selected;
     let dev = &mut session.developer;
-    // Before registering the device, adding an App ID or asking for a certificate: a paid team
-    // would lose a device slot and maybe a certificate for an install that cannot finish.
-    if crate::login::is_paid_team(dev, &team.team_id).await {
-        return Err(Fail::new(crate::login::PAID_TEAM, "paid developer team"));
-    }
     let id = runner_id(&team.team_id);
     if let Some(old) = &previous {
         if old.bundle != id { return Err(Fail::new("Apple team changed. Run a manual install.", "")); }
@@ -447,7 +463,7 @@ pub async fn install(args: &Args, mut conn: Connection, device: &DeviceInfo) -> 
         CertificateIdentity::retrieve("Pallas siboot", &session.email, dev, team, &storage,
             &MaxCertsBehavior::<account::CertPrompt>::Error)
             .await.at("Certificate check failed")?
-    } else { new_identity(&session.email, dev, team, &storage).await? };
+    } else { new_identity(&session.email, dev, team, session.paid, &storage).await? };
     let profile = dev
         .download_team_provisioning_profile(team, &app_id, None)
         .await
@@ -455,7 +471,9 @@ pub async fn install(args: &Args, mut conn: Connection, device: &DeviceInfo) -> 
     let bytes = profile.encoded_profile.as_ref();
     let parsed = ProvisioningProfile::parse(bytes).at("Invalid profile")?;
     let cert_der = cert.certificate.to_der().at("Invalid certificate")?;
-    let expires = check_profile(&parsed, &device.udid, &cert_der, &team.team_id, &id)?;
+    let expires = check_profile(&parsed, &device.udid, &cert.certificate, &team.team_id, &id)?;
+    // By the profile, not by what the team list said of the account: it is what iOS goes by.
+    if !from_free_team(&parsed) { ui::ok(NOTHING_TO_TRUST); }
     let cert_hash = hex::encode(Sha256::digest(&cert_der));
     if let Some(old) = &previous {
         if old.cert_hash != cert_hash {
@@ -496,7 +514,7 @@ pub async fn install(args: &Args, mut conn: Connection, device: &DeviceInfo) -> 
         .at("Invalid signing chain")?;
     let signer = RustCryptoCmsSigner::new(cert.private_key, cert.certificate, chain);
     sign_runner(bundle, &signer, parsed.entitlements().clone(), bytes).at("Runner signing failed")?;
-    ui::ok("Personal Team profile verified and runner signed");
+    ui::ok("Profile verified and runner signed");
     ui::step(6, "Install the runner on this device");
     let mut conn = tunnel::open(args.device, &args.pairing_path()).await?;
     let stage = tempfile::tempdir().at("Cannot stage signed runner")?;
@@ -533,11 +551,19 @@ pub async fn install(args: &Args, mut conn: Connection, device: &DeviceInfo) -> 
         return Err(Fail::new("Host link mismatch", ""));
     }
     let links = links.iter().map(|(h, k)| (h.clone(), hash(k))).collect();
+    let replaced = earlier.map(|old| old.bundle.clone()).filter(|old| *old != id && old.starts_with("io.dshlocal.sideload."));
     let receipt = Receipt { udid: device.udid.clone(), bundle: id, link_hash, cert_hash, expires, host: Some(host), links };
     let mut tmp = tempfile::NamedTempFile::new_in(&args.home).at("Cannot record install")?;
     serde_json::to_writer(&mut tmp, &receipt).at("Cannot record install")?;
     tmp.as_file().sync_all().at("Cannot save install receipt")?;
     tmp.persist(receipt_path).at("Cannot activate install receipt")?;
+    // Signed by another team, the last install is an app of its own and answers the same address: iOS would open either one.
+    if let Some(old) = replaced {
+        match remove(&mut conn, &old).await {
+            Ok(()) => ui::ok("Removed the runner signed with the other account"),
+            Err(e) => ui::warn(&format!("The runner signed with the other account is still installed: {e}")),
+        }
+    }
     ui::finish("Pallas runner installed and linked", &[]);
     Ok(())
 }

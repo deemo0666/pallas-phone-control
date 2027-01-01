@@ -19,32 +19,6 @@ const TRUSTING = '组件已装好，等待信任';
 
 // The signer stops with codes, not text (login.rs); the status page says them in the viewer's language.
 const NOTICES = {
-  multiple_teams: {
-    'zh-Hans': '这个 Apple 账号属于不止一个开发团队，手机操控要用只有免费个人团队的 Apple 账号。回到 Pallas 继续。',
-    'zh-Hant': '這個 Apple 帳號屬於不只一個開發團隊，手機操控要用只有免費個人團隊的 Apple 帳號。回到 Pallas 繼續。',
-    en: 'This Apple Account belongs to more than one developer team. Phone Control needs an Apple Account with only a free Personal Team. Go back to Pallas to continue.',
-    ja: 'このAppleアカウントは複数のデベロッパチームに属しています。スマホ操作には無料の個人チームだけを持つAppleアカウントが必要です。Pallasに戻って続けてください。',
-    ko: '이 Apple 계정은 둘 이상의 개발자 팀에 속해 있습니다. 휴대폰 제어에는 무료 개인 팀만 있는 Apple 계정이 필요합니다. Pallas로 돌아가 계속하세요.',
-    es: 'Esta Cuenta de Apple pertenece a más de un equipo de desarrollo. Control del teléfono necesita una Cuenta de Apple con solo un equipo personal gratuito. Vuelve a Pallas para continuar.',
-    fr: 'Ce Compte Apple appartient à plusieurs équipes de développement. Contrôle du téléphone nécessite un Compte Apple avec une seule équipe personnelle gratuite. Revenez dans Pallas pour continuer.',
-    de: 'Dieser Apple-Account gehört zu mehr als einem Entwicklerteam. Für die Telefonsteuerung brauchst du einen Apple-Account, der nur ein kostenloses persönliches Team hat. Kehre zu Pallas zurück, um fortzufahren.',
-    'pt-BR': 'Esta Conta Apple pertence a mais de uma equipe de desenvolvedores. O Controle do celular precisa de uma Conta Apple com apenas uma equipe pessoal gratuita. Volte ao Pallas para continuar.',
-    it: 'Questo Account Apple appartiene a più di un team di sviluppo. Il Controllo del telefono richiede un Account Apple con un solo team personale gratuito. Torna su Pallas per continuare.',
-    ru: 'Эта учётная запись Apple состоит в нескольких командах разработчиков. Для управления телефоном нужна учётная запись Apple только с бесплатной личной командой. Вернитесь в Pallas, чтобы продолжить.',
-  },
-  paid_team: {
-    'zh-Hans': '这个 Apple 账号是付费开发者账号，手机操控要用免费 Apple 账号。回到 Pallas 继续。',
-    'zh-Hant': '這個 Apple 帳號是付費開發者帳號，手機操控要用免費 Apple 帳號。回到 Pallas 繼續。',
-    en: 'This is a paid developer Apple Account. Phone Control needs a free Apple Account. Go back to Pallas to continue.',
-    ja: 'このAppleアカウントは有料のデベロッパアカウントです。スマホ操作には無料のAppleアカウントが必要です。Pallasに戻って続けてください。',
-    ko: '이 Apple 계정은 유료 개발자 계정입니다. 휴대폰 제어에는 무료 Apple 계정이 필요합니다. Pallas로 돌아가 계속하세요.',
-    es: 'Esta Cuenta de Apple es una cuenta de desarrollador de pago. Control del teléfono necesita una Cuenta de Apple gratuita. Vuelve a Pallas para continuar.',
-    fr: 'Ce Compte Apple est un compte développeur payant. Contrôle du téléphone nécessite un Compte Apple gratuit. Revenez dans Pallas pour continuer.',
-    de: 'Dieser Apple-Account ist ein kostenpflichtiger Entwickler-Account. Für die Telefonsteuerung brauchst du einen kostenlosen Apple-Account. Kehre zu Pallas zurück, um fortzufahren.',
-    'pt-BR': 'Esta Conta Apple é uma conta de desenvolvedor paga. O Controle do celular precisa de uma Conta Apple gratuita. Volte ao Pallas para continuar.',
-    it: 'Questo Account Apple è un account sviluppatore a pagamento. Il Controllo del telefono richiede un Account Apple gratuito. Torna su Pallas per continuare.',
-    ru: 'Эта учётная запись Apple — платная учётная запись разработчика. Для управления телефоном нужна бесплатная учётная запись Apple. Вернитесь в Pallas, чтобы продолжить.',
-  },
   // The device has this host's pairing but the check of it never went through (pairing.rs VERIFY_FAILED).
   verify_failed: {
     'zh-Hans': '这台设备已经配对，但 Pallas 用这个配对连不上它。回到 Pallas 继续，不用再去设置里配对。',
@@ -60,7 +34,7 @@ const NOTICES = {
     ru: 'Устройство связано, но Pallas не может подключиться к нему с этой связью. Вернитесь в Pallas, чтобы продолжить; заново связывать в Настройках не нужно.',
   },
 };
-const LANGUAGES = Object.keys(NOTICES.paid_team);
+const LANGUAGES = Object.keys(NOTICES.verify_failed);
 
 // The first of the viewer's languages we have; English when none is.
 function pickLanguage(header) {
@@ -275,6 +249,8 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
   // The runner is in and the job only winds up (saves the renewal plan, the keychain copy): the stage
   // stays TRUSTING until it ends, so setup tells the agent to send the person to trust right away.
   let installedEnd = false;
+  // A paid team signed it: iOS starts it without that step (runner-ui.py).
+  let nothingToTrust = false;
   // A runner signed by a free account starts only after the person trusts its developer in Settings;
   // until they say so, setup's next step is that (setup.sh trusted clears it). A file, because iOS
   // may end Pallas while the person is in Settings.
@@ -284,7 +260,7 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
   /** Starts the install, or the job that brings Developer Mode back to Settings. */
   function begin(args) {
     installing = true;
-    stage = 'waiting'; pin = ''; expires = 0; reveal = undefined; link = undefined; installedEnd = false;
+    stage = 'waiting'; pin = ''; expires = 0; reveal = undefined; link = undefined; installedEnd = false; nothingToTrust = false;
     const kind = args.mode === 'reveal' ? 'reveal' : 'install';
     revealJob = kind === 'reveal';
     phase = revealJob ? 'prepare' : undefined;
@@ -297,7 +273,7 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
       // A job that dies before saying how it ended leaves its last step: say why instead.
       if (code !== 0 && !ENDED.test(stage)) stage = stopReason(output, code);
       if (stage === '请打开开发者模式') { revealJob = false; markIdentifying(false); }
-      if (code === 0 && stage === INSTALLED) trust(true);
+      if (code === 0 && stage === INSTALLED) trust(!nothingToTrust);
       // Storage may be full. Keep the job's result even if we cannot save it.
       try { writeResult(path.join(workspace, INSTALL_LOG), stage); } catch {}
     })
@@ -420,7 +396,7 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
         const identificationExpired = reveal === 'identify' && identifyUntil > 0 && Date.now() >= identifyUntil;
         reply = {ok:true,data:{stage, phoneControl, phase:installing ? phase : undefined, code:Date.now() < expires, signerPage:!!signerPage(), installing, revealJob,
                                identificationExpired, reveal:identificationExpired ? undefined : reveal,
-                               link:!identificationExpired && (reader || job) ? link : undefined, trustPending:fs.existsSync(trustFile), makesWay:true,
+                               link:!identificationExpired && (reader || job) ? link : undefined, trustPending:fs.existsSync(trustFile), nothingToTrust, makesWay:true,
                                // The iOS kernel, for setup.py to tell the system version (Pallas 0.5.5 writes none).
                                kernel:process.env.DSH_IOS_SHELL_MODULE ? os.release() : null,
                                view:origin() + (reader || job ? '/' + viewKey : '/status')}};
@@ -431,6 +407,8 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
         // Settings has no Developer Mode to pair in: nothing will come of the wait for a pairing.
         else if (args.mode === 'reveal' && !revealJob && stage === PAIRING_WAIT) revealNext = args;
         reply = {ok:true,data:{installing:true}};
+      } else if (args.action === 'nothing-to-trust') {
+        nothingToTrust = true;
       } else if (args.action === 'make-way') {
         reply = {ok:true,data:{makeWay:!!revealNext}};
       } else if (args.action === 'phase' && Object.hasOwn(PHASES, args.value)) {
@@ -455,7 +433,7 @@ exports.start = function start(workspace, call, scheduler, perform, authorize = 
       } else if (args.action === 'end-web') {
         webRelay?.close(); webRelay = undefined; signerPath = undefined;
         stage = typeof args.outcome === 'string' ? args.outcome.slice(0, 180) : '签装已结束';
-        if (installing && stage === INSTALLED) { installedEnd = true; stage = TRUSTING; }
+        if (installing && stage === INSTALLED) { installedEnd = true; stage = nothingToTrust ? '正在连接' : TRUSTING; }
       } else if (args.action === 'pin' && /^\d{6}$/.test(args.code)) {
         pin = args.code; expires = Date.now() + 300000; stage = '请输入配对码';
         // They found it in Settings after all.

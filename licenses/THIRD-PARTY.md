@@ -13,7 +13,7 @@
     
     THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-- isideload（https://github.com/nab138/isideload ，1.0.2，crates.io，MIT），以下为其许可：
+- isideload（https://github.com/nab138/isideload ，1.0.4，crates.io，MIT），以下为其许可：
 
     MIT License
     
@@ -37,6 +37,6 @@
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-- apple-codesign-quick 0.2.0 和 macho-ac 0.2.0（crates.io，MPL-2.0），未作修改，许可全文见 MPL-2.0.txt。源码：https://crates.io/crates/apple-codesign-quick/0.2.0 、https://crates.io/crates/macho-ac/0.2.0 。
+- apple-codesign-quick 0.2.1 和 macho-ac 0.2.0（crates.io，MPL-2.0），未作修改，许可全文见 MPL-2.0.txt。源码：https://crates.io/crates/apple-codesign-quick/0.2.1 、https://crates.io/crates/macho-ac/0.2.0 。
 - image/ 是 Apple 签名的开发者磁盘映像（Xcode_iOS_DDI_Personalized），版权归 Apple，未作修改，不在本插件的许可范围内。取自 https://github.com/doronz88/DeveloperDiskImage ，提交 e2aaeac。
 - fork/login.rs、fork/error_text.rs、fork/runner.rs 为本插件自写代码（MIT）。

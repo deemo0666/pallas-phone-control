@@ -175,9 +175,6 @@ def classify(reason):
         return 'failed'
     if '不可写' in reason:
         return 'signing_home_unavailable'
-    # Codes from the signer (login.rs), not text: the agent explains them in the person's language.
-    if 'paid_team' in reason or 'multiple_teams' in reason:
-        return 'paid_account'
     # The device is paired but the check of the pairing never went through (pairing.rs): not a
     # pairing to redo in Settings.
     if 'verify_failed' in reason:

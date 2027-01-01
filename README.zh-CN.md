@@ -10,7 +10,7 @@
 
 - iOS / iPadOS 27 或更新版本（在设备上自己配对是 iOS 27 才有的）。
 - 带本机引擎和本机 Linux shell 的 Pallas Agent。
-- 一个安装用的免费 Apple 账号（只用来给设备上的执行器签名，只在签装页填写，不在聊天里输入，和 Pallas 账号无关）。
+- 一个安装用的 Apple 账号，免费的就行，付费开发者账号也可以（只用来给设备上的执行器签名，只在签装页填写，不在聊天里输入，和 Pallas 账号无关）。
 - 开通和续期时能访问 Apple。
 
 ## 安装插件
@@ -48,7 +48,7 @@ Pallas 切到本机引擎，任选一种：
 
 ## 自动续期
 
-免费 Apple 账号签的 App 7 天到期。安装成功后默认开启自动续期：Pallas 启动时检查，之后每 15 分钟检查一次，到期前 48 小时内续期，失败后至少隔一小时重试。系统挂起 Pallas 时检查暂停，再次打开后继续。
+免费 Apple 账号签的 App 7 天到期，付费团队签的最长一年。安装成功后默认开启自动续期：Pallas 启动时检查，之后每 15 分钟检查一次，到期前 48 小时内续期，失败后至少隔一小时重试。系统挂起 Pallas 时检查暂停，再次打开后继续。
 
 续期沿用同一份配对、Apple 会话和证书。配对失效、会话过期或证书不可用时，再说一次「开通手机操控」即可。
 
@@ -57,11 +57,11 @@ Pallas 切到本机引擎，任选一种：
 这些命令通常由 agent 执行。路径里的版本号按实际版本替换。
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.15/setup.sh status        # 当前状态和下一步
-sh /root/workspace/pallasboot-runner-0.8.15/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
-sh /root/workspace/pallasboot-runner-0.8.15/setup.sh wait [秒]
-sh /root/workspace/pallasboot-runner-0.8.15/setup.sh reveal        # 让开发者模式出现
-sh /root/workspace/pallasboot-runner-0.8.15/renew.sh status        # 另有 enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.17/setup.sh status        # 当前状态和下一步
+sh /root/workspace/pallasboot-runner-0.8.17/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
+sh /root/workspace/pallasboot-runner-0.8.17/setup.sh wait [秒]
+sh /root/workspace/pallasboot-runner-0.8.17/setup.sh reveal        # 让开发者模式出现
+sh /root/workspace/pallasboot-runner-0.8.17/renew.sh status        # 另有 enable | disable | now
 ```
 
 `start` 报 `signing_home_unavailable` 时，重新启动 Pallas 后重试。

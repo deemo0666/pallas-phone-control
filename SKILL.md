@@ -38,7 +38,7 @@ sh /root/workspace/{{DIR}}/setup.sh reset       # 清除配对、Apple 登录和
 - `connect_vpn`（旧版 Pallas）：请用户打开 LocalDevVPN，点连接，看到 Connected 后回到 Pallas。
 - `allow_local_network`：请用户到「设置 → 隐私与安全性 → 本地网络」打开 Pallas Agent，再回来。
 - `port_unknown`：VPN 通了，但设备没有应答配对端口。最常见原因是开发者模式没开。请用户确认「设置 → 隐私与安全性 → 开发者模式」已打开（打开后系统会要求重启并确认）。如果已开，在 Pallas 前台重试 `setup.sh start`。如果设置里根本没有「开发者模式」，执行 `setup.sh reveal`，按它的 `next` 处理（不用电脑就能让开关出现）。
-- `sign_in`：请用户打开状态页链接，登录安装用的 Apple 账号；双重认证码也在页面里填。页面若提示开发证书名额已满（Apple 7460），说明撤销旧证书会让用它签名的其他 App 失效，建议保留现有证书并退出，除非用户确定要撤销。用户说好了以后跑 `wait`。
+- `sign_in`：请用户打开状态页链接，登录安装用的 Apple 账号；双重认证码也在页面里填。免费账号就行，付费开发者账号也能用：页面会问用哪个团队签名，用付费团队前会说明要在团队里登记什么，由用户在页面上选，不要替用户定。页面若提示开发证书名额已满（Apple 7460），说明撤销旧证书会让用它签名的其他 App 失效，建议保留现有证书并退出，除非用户确定要撤销。用户说好了以后跑 `wait`。
 - `pair_in_settings`：请用户打开「设置 → 隐私与安全性 → 开发者模式」，在「其他设备」点「Pair with PallasBoot」，输入锁屏密码。这时还没有六位码，不要提它：点完几秒内，卡片和顶部横幅会出现六位码。用户说点了却一直没出现码，或者「设置」里只有已连接的 PallasBoot、没有「Pair with PallasBoot」，跑 `status` 后如实说明，不要让用户反复重做同一步。
 - `enter_code`：请用户在「设置」弹出的配对框里输入卡片上的六位码，然后回到 Pallas。
 - `verify_failed`：这台设备已经配对好了，是 Pallas 用这个配对连它的那一步没通过。不要再让用户去设置里配对、输配对码或取消配对，这些都解决不了。先告诉用户已经配上了、你再试一次，然后执行 `setup.sh start`（会复用配对，不需要用户操作，最多等一两分钟）。仍是 `verify_failed` 时，用一两句话把 `pairing_check` 里的原因告诉用户，请用户重启这台设备，重启后回到 Pallas 说「继续开通手机操控」；之后还是一样，就请用户把这段状态截图发给开发者，结束这一轮。
@@ -48,7 +48,6 @@ sh /root/workspace/{{DIR}}/setup.sh reset       # 清除配对、Apple 登录和
 - `wait`：任务在跑但还没到需要用户的步骤。执行 `setup.sh wait`，最多连续两次，然后按结果处理。
 - `signing_home_unavailable`：签装服务无法写入签装目录。请重新启动 Pallas 后重试。
 - `host_unsupported`：当前 Pallas 缺少开通所需的局域网接口，这台设备上开通不了。如实告诉用户，不要反复重试。
-- `paid_account`：`last_result` 含 `paid_team` 是付费开发者账号（个人或公司），含 `multiple_teams` 是这个账号属于不止一个开发团队。这两种情况签装器在动账号之前就停下了：没有登记设备、没建 App ID，也没申请或撤销证书，可以这样告诉用户。含 `paid_team_profile` 时是签名后才发现，设备已登记进那个团队，不要说账号没动过。手机操控只能用只有免费个人团队的 Apple 账号。告诉用户：可以另外注册一个免费 Apple 账号，专门用来签手机操控，不需要是平时登录 iCloud 的账号，也不用付费；准备好后说一声，你再执行 `setup.sh start --new-login`。不要把 `paid_team`、`multiple_teams` 这些代码念给用户。
 - `retry_reveal`：上次显示开发者模式开关的任务已停止。「安全链接」出错指临时网页连接失败，不能据此判断本机 VPN 的状态。识别停在一半时（包括「识别本机链接已失效」），若系统还在安全延迟中，等通知。用户点重试或说延迟结束要继续时，只执行一次 `setup.sh reveal`：它接着用原来的网页，描述文件装过就直接往下走，没装过再照卡片下载。不要说链接作废或正在生成新链接。开关已打开就执行 `setup.sh start`。其余时候说明 `last_result` 并结束这一轮。
 - `failed`：用一两句话说明 `last_result` 和做法，结束这一轮。只有退出码时原因未知，不能判断是否已经连接、账号是否正常或开发者模式是否打开。首次开通可请用户确认设置里有没有开发者模式开关。如果没有，走 `reveal`。用户明确重试普通安装时先跑 `status`，再执行一次 `setup.sh start`。不要换端口或在同一轮反复申请签装。
 - 用户说要换安装用的 Apple 账号时，状态里有 `retry: reveal` 就执行 `setup.sh reveal --new-login`，普通安装执行 `setup.sh start --new-login`。

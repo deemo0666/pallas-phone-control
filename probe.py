@@ -201,7 +201,7 @@ async def run(port, ipa=None):
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         async for raw in proc.stdout:
             line = raw.decode(errors='replace').strip()
-            if line.startswith(('OK Existing Apple session', 'OK Personal Team', 'OK Runner installation',
+            if line.startswith(('OK Existing Apple session', 'OK Profile verified', 'OK Runner installation',
                                 'OK Pallas runner', 'Stopped:')):
                 print(line, flush=True)
         result = await proc.wait()

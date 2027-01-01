@@ -122,13 +122,6 @@ fn write_saved(dir: &Path, saved: &SavedToken) {
     }
 }
 
-/// Codes the signer stops with when the account is not a free Personal Team. setup.py turns
-/// them into `next: paid_account` and the agent explains in the person's language.
-pub(crate) const PAID_TEAM: &str = "paid_team";
-pub(crate) const MULTIPLE_TEAMS: &str = "multiple_teams";
-/// Caught only by the profile, after the device, App ID and certificate were set up.
-pub(crate) const PAID_TEAM_PROFILE: &str = "paid_team_profile";
-
 /// A team as Apple's team list describes it, with the programs it belongs to.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -144,32 +137,36 @@ struct Membership {
     name: Option<String>,
 }
 
-/// An organisation, or an individual whose programs name no free one ("Xcode Free Provisioning
-/// Program"); AltSign reads the team list the same way. Anything else counts as free, so a
-/// change on Apple's side cannot lock free accounts out: the profile check still stops a paid one.
+/// An organisation, or an individual in any program but the free one ("Xcode Free Provisioning Program"), as AltSign reads
+/// the team list: a paying member's can name the free one as well (2027-01-01, that account was taken for a free one).
+/// Anything else counts as free, and is asked nothing.
 fn paid(team: &TeamMembership) -> bool {
     match team.r#type.as_deref() {
         Some("Company/Organization") | Some("In-House") => true,
-        Some("Individual") => {
-            !team.memberships.is_empty()
-                && !team.memberships.iter().any(|m| {
-                    m.name.as_deref().is_some_and(|n| n.to_ascii_lowercase().contains("free"))
-                })
-        }
+        Some("Individual") => team.memberships.iter().any(|m| {
+            m.name.as_deref().is_some_and(|n| !n.to_ascii_lowercase().contains("free"))
+        }),
         _ => false,
     }
 }
 
-/// Whether `team_id` is a paid team, read before the signer registers the device, adds an App ID
-/// or asks for a certificate. False when Apple's answer cannot be read.
-pub(crate) async fn is_paid_team(developer: &mut DeveloperSession, team_id: &str) -> bool {
-    match developer
+/// The ids of the account's paid teams. None when Apple's answer cannot be read.
+pub(crate) async fn paid_teams(developer: &mut DeveloperSession) -> Vec<String> {
+    let list = match developer
         .send_dev_request::<Vec<TeamMembership>>(&dev_url("listTeams", DeveloperDeviceType::Any), None, "teams")
         .await
     {
-        Ok(list) => list.iter().find(|t| t.team_id == team_id).is_some_and(paid),
-        Err(_) => false,
+        Ok(list) => list,
+        Err(e) => {
+            crate::ui::detail(&format!("team programs unknown: {}", crate::error_text::report_text(&e)));
+            return Vec::new();
+        }
+    };
+    for team in &list {
+        let programs: Vec<_> = team.memberships.iter().map(|m| m.name.as_deref().unwrap_or("?")).collect();
+        crate::ui::detail(&format!("team {}: {}, {}", team.team_id, team.r#type.as_deref().unwrap_or("?"), programs.join(" + ")));
     }
+    list.iter().filter(|t| paid(t)).map(|t| t.team_id.clone()).collect()
 }
 
 async fn teams(mut developer: DeveloperSession) -> Result<(DeveloperSession, Vec<DeveloperTeam>), String> {
@@ -251,6 +248,21 @@ where
     Ok((developer, list))
 }
 
+/// Whether Apple turns away every sign-in made here, whatever the account: -20970 is both its answer to a name it does not
+/// know and, when it changed its rules (2026-12-25, 12-31), to everybody. Asked again with the same device identity and no name,
+/// it says that the name is empty (-80002) only while it still takes sign-ins from us.
+pub(crate) async fn turned_away(apple_id: &str, anisette: &str, storage: &Path) -> bool {
+    let Ok(generator) = generator(&account_dir(storage, apple_id), anisette, ANISETTE_STATE_KEY) else { return false };
+    let Ok(mut account) = AppleAccount::new("", generator, false, None, Some(3)).await else { return false };
+    let answer = account.login("no password", |_| async { Err(rootcause::report!("no account").into()) }).await;
+    answer.is_err_and(|e| refused(&crate::error_text::report_text(&e)))
+}
+
+/// Apple's two answers to a sign-in whose form it does not take.
+pub(crate) fn refused(error: &str) -> bool {
+    error.contains("-20970") || error.contains("-29004")
+}
+
 /// The Xcode token again, to save: DeveloperSession keeps its copy private.
 async fn developer_token(account: &mut AppleAccount) -> Option<AppToken> {
     account.get_app_token("xcode.auth").await.ok()
@@ -305,9 +317,10 @@ mod tests {
     fn paid_teams_from_the_team_list() {
         assert!(!paid(&team("Individual", &["Xcode Free Provisioning Program"])));
         assert!(paid(&team("Individual", &["Apple Developer Program"])));
+        assert!(paid(&team("Individual", &["Xcode Free Provisioning Program", "Apple Developer Program"])));
         assert!(paid(&team("Company/Organization", &["Apple Developer Program"])));
         assert!(paid(&team("In-House", &[])));
-        // No programs listed, or a type we do not know: free, the profile check is the backstop.
+        // No programs listed, or a type we do not know: free.
         assert!(!paid(&team("Individual", &[])));
         assert!(!paid(&team("Something new", &["Apple Developer Program"])));
         // Apple's plist shape, as the dev request reads it.

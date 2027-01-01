@@ -10,7 +10,7 @@ A component installed and paired with the Mac installer also works on iOS and iP
 
 - iOS or iPadOS 27 or later (pairing from the device itself arrived in iOS 27).
 - Pallas Agent with the on-device engine and its built-in Linux shell.
-- A free Apple Account for installing: it only signs the on-device runner, is entered only on the signing page, never in chat, and has nothing to do with the Pallas Account.
+- An Apple Account for installing (a free one will do; a paid developer account works too): it only signs the on-device runner, is entered only on the signing page, never in chat, and has nothing to do with the Pallas Account.
 - Internet access to Apple during setup and renewal.
 
 ## Install the plugin
@@ -48,7 +48,7 @@ The Apple Account used for installing has reached its development-certificate li
 
 ## Auto-renewal
 
-Apps signed with a free Apple Account expire after 7 days. After a successful install, auto-renewal is on by default: Pallas checks at launch and every 15 minutes, and renews within 48 hours of expiry (retrying at most once an hour on failure). If iPadOS or iOS suspends Pallas, checks resume the next time you open it.
+Apps signed with a free Apple Account expire after 7 days; signed by a paid team, after up to a year. After a successful install, auto-renewal is on by default: Pallas checks at launch and every 15 minutes, and renews within 48 hours of expiry (retrying at most once an hour on failure). If iPadOS or iOS suspends Pallas, checks resume the next time you open it.
 
 Renewal reuses the same device pairing, Apple session and certificate. If the pairing is lost, the Apple session expires or the certificate is no longer valid, say "Set up phone control" again.
 
@@ -57,11 +57,11 @@ Renewal reuses the same device pairing, Apple session and certificate. If the pa
 The agent normally runs these for you. Replace the version in the path if yours differs.
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.15/setup.sh status        # current state and next step
-sh /root/workspace/pallasboot-runner-0.8.15/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
-sh /root/workspace/pallasboot-runner-0.8.15/setup.sh wait [seconds]
-sh /root/workspace/pallasboot-runner-0.8.15/setup.sh reveal        # make Developer Mode appear
-sh /root/workspace/pallasboot-runner-0.8.15/renew.sh status        # also: enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.17/setup.sh status        # current state and next step
+sh /root/workspace/pallasboot-runner-0.8.17/setup.sh start [--new-login]   # start signing; --new-login switches the Apple Account for installing
+sh /root/workspace/pallasboot-runner-0.8.17/setup.sh wait [seconds]
+sh /root/workspace/pallasboot-runner-0.8.17/setup.sh reveal        # make Developer Mode appear
+sh /root/workspace/pallasboot-runner-0.8.17/renew.sh status        # also: enable | disable | now
 ```
 
 If `start` reports `signing_home_unavailable`, restart Pallas and try again.

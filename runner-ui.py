@@ -7,7 +7,7 @@ import re
 DONE = '手机操控已安装并已连接 Pallas'
 # The stage while the job finishes after the runner is in (PhoneSetupWatch.trustStage in the app).
 TRUST = '组件已装好，等待信任'
-INSTALL_STAGES = {'OK Personal Team profile verified and runner signed', 'OK Runner installation confirmed',
+INSTALL_STAGES = {'OK Profile verified and runner signed', 'OK Runner installation confirmed',
                   'OK Pallas runner installed and linked'}
 # The signer's numbered steps, as the phases Pallas draws its bar from (index.cjs PHASES).
 PHASES = {'[4/7]': 'signin', '[5/7]': 'sign', '[6/7]': 'install', '[7/7]': 'link'}
@@ -49,6 +49,7 @@ async def run(root, home, ipa, port, config, bridge, relay, command=None, stages
     workers = [asyncio.create_task(worker()) for _ in range(8)]
     env = dict(os.environ, PATH=str(root) + ':' + os.environ['PATH'], PALLAS_WEB_PORT=str(web['port']))
     process = None
+    trusted = False
     outcome = '签装中断'
     try:
         argv = command or ['runner', '--web', '--home', str(home), '--ipa', str(ipa), '--port', str(port)]
@@ -63,7 +64,7 @@ async def run(root, home, ipa, port, config, bridge, relay, command=None, stages
             if line in stages:
                 seen.add(line)
                 print(line, flush=True)
-                if line == 'OK Runner installation confirmed' and success == DONE:
+                if line == 'OK Runner installation confirmed' and success == DONE and not trusted:
                     # The runner is on the device: its developer can be trusted while the job mounts the
                     # developer image and links it (Pallas puts the trust step on its card from here).
                     bridge(action='stage', value=TRUST)
@@ -78,11 +79,14 @@ async def run(root, home, ipa, port, config, bridge, relay, command=None, stages
             elif line == 'OK Existing Apple session verified':
                 bridge(action='phase', value='sign')
                 print('已复用本机 Apple 登录', flush=True)
+            elif line == 'OK Signed by a paid team: nothing to trust in Settings' and success == DONE:
+                trusted = True
+                bridge(action='nothing-to-trust')
             elif 'Apple 7460' in line and not line.startswith('Stopped:'):
                 bridge(action='phase', value='certificate')
                 print('Apple 开发证书名额已满（Apple 7460），等待在登录页上选择', flush=True)
             elif line.startswith('[4/7]'):
-                print('等待在登录页上登录安装用的免费 Apple 账号', flush=True)
+                print('等待在登录页上登录安装用的 Apple 账号', flush=True)
             elif line.startswith('Stopped:'):
                 # Detailed upstream messages stay in the on-device page.
                 outcome = '签装失败：' + line.removeprefix('Stopped:').strip()[:120]
