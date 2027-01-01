@@ -57,11 +57,11 @@ Pallas 切到本机引擎，任选一种：
 这些命令通常由 agent 执行。路径里的版本号按实际版本替换。
 
 ```sh
-sh /root/workspace/pallasboot-runner-0.8.14/setup.sh status        # 当前状态和下一步
-sh /root/workspace/pallasboot-runner-0.8.14/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
-sh /root/workspace/pallasboot-runner-0.8.14/setup.sh wait [秒]
-sh /root/workspace/pallasboot-runner-0.8.14/setup.sh reveal        # 让开发者模式出现
-sh /root/workspace/pallasboot-runner-0.8.14/renew.sh status        # 另有 enable | disable | now
+sh /root/workspace/pallasboot-runner-0.8.15/setup.sh status        # 当前状态和下一步
+sh /root/workspace/pallasboot-runner-0.8.15/setup.sh start [--new-login]   # 开始签装；--new-login 换安装用的 Apple 账号
+sh /root/workspace/pallasboot-runner-0.8.15/setup.sh wait [秒]
+sh /root/workspace/pallasboot-runner-0.8.15/setup.sh reveal        # 让开发者模式出现
+sh /root/workspace/pallasboot-runner-0.8.15/renew.sh status        # 另有 enable | disable | now
 ```
 
 `start` 报 `signing_home_unavailable` 时，重新启动 Pallas 后重试。
